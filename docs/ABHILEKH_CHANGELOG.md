@@ -134,3 +134,43 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 - Phase 6 (Asset Optimization & Cleanup): **Pending (Approval Needed)**
 - Phase 7 (API Key Security Remediation): **Blocked (Owner Action)**
 - Phase 8 (Real Content Population): **Pending**
+
+---
+
+## Session 3 — Remove Team & Stats Sections, Static Hero Overlay
+
+### Session Information
+- **Date & Time:** 2026-12-21 06:20 UTC
+- **Development Phase:** Phase 3/4 Refinement (User Requested)
+- **Objective:** Remove the "Our Team / The Force Behind the Vision" section and all `#team` references across the entire site, remove the `.stats-card` / `.stats-strip` section, unify the hero slider overlay into a single static layer across all 5 images keeping only the specified eyebrow, headline, subtitle, and two CTA buttons (`Explore All Sectors` and `Quick Search`), and eliminate the slider arrow overlap against the hero subtitle.
+
+### Changes Performed
+- **Static Hero Overlay (`index.html`, `css/style.css`):** Replaced the 5 per-slide text/button overlays with a single static `.ak-hero-overlay` (`z-index: 5`) positioned above the crossfading `.ak-hero-slide` images so the eyebrow (`Centralized Engineering Knowledge Hub`), heading (`ABHILEKH — Archiving Wisdom, Enabling Progress`), subtitle, and buttons (`Explore All Sectors`, `Quick Search`) never change, flicker, or move across slides.
+- **Hero Arrow Overlap Fix (`css/style.css`):** Set `.ak-hero-overlay` horizontal padding to `clamp(4.75rem, 6vw, 5.5rem)` (and `1.25rem` below `768px` where arrows are hidden) so prev/next arrows never touch the subtitle text at tablet or desktop widths; lowered `.ak-slider-dots` from `bottom: 3rem` to `bottom: 1.5rem` now that the overlapping stats strip is removed.
+- **Removed `.stats-card` / `.stats-strip` (`index.html`, `css/style.css`):** Deleted the stats strip HTML section and its unused CSS rules (`.stats-strip`, `.stats-card`, `.stat-item`, `.stat-icon`, `.stat-value`, `.stat-label`).
+- **Removed "Our Team" Everywhere (`index.html`, all 9 sub-pages, `js/main.js`, `css/style.css`):**
+  - Deleted `<section id="team">` from `index.html`.
+  - Removed the `Our Team` link from the footer in `index.html`.
+  - Removed `"Our Team"` from `SEARCH_INDEX` in `js/main.js`.
+  - Replaced `<a href="#team">` / `<a href="index.html#team">` around `Design & Build GETs & PGMTs` in the footer of all 10 HTML pages with plain text.
+  - Deleted unused `.team-card`, `.team-avatar`, and `.group-photo-card` rules from `css/style.css`.
+
+### Files Modified
+- `index.html` — Unified static hero overlay, removed `.stats-strip`, removed `#team` section, removed `Our Team` and `#team` footer links.
+- `css/style.css` — Added `z-index: 5` and safe horizontal padding (`clamp(4.75rem, 6vw, 5.5rem)`, mobile `1.25rem`) on `.ak-hero-overlay`, adjusted `.ak-slider-dots` bottom offset, removed `.stats-*` and `.team-*`/`.group-photo-card` CSS.
+- `js/main.js` — Removed `"Our Team"` entry from Quick Search index.
+- `aviation.html`, `commercial.html`, `healthcare.html`, `institutional.html`, `Residential.html`, `sports.html`, `Guwahati Airport.html`, `trial.html`, `Inprogress.html` — Removed `index.html#team` anchor from footer credit text.
+
+### Testing
+- **Static Checks:** Confirmed 0 remaining matches for `Our Team`, `#team`, `stats-card`, `stats-strip`, `The Force Behind`, `team-card`, or `group-photo-card` across all `.html`, `css/`, and `js/` files; 0 HTML balance errors across 10 pages; `node --check js/main.js` passed.
+- **Browser QA (`http://127.0.0.1:8765/index.html`):** **PASS**
+  - Desktop `1440×900`: Only the requested eyebrow, headline, subtitle, and 2 buttons (`Explore All Sectors`, `Quick Search`) render; stayed identical across Slides 1 → 2 → 3 while only background images changed; arrows clear subtitle by `308.5px` per side; `.stats-strip`/`.stats-card` count = `0`; `#team` count = `0`; footer credit is plain text; Quick Search excludes `Our Team`; `0px` overflow; `0` local JS errors.
+  - `900×800`: Arrows clear subtitle by `38.5px` per side; `0px` overflow.
+  - Tablet `768×1024`: Caught initial `5.9px` arrow overlap, fixed via `padding-inline: clamp(4.75rem, 6vw, 5.5rem)`, re-verified **`24px` clean clearance** on both sides (`prev` right `64px` vs subtitle left `88px`; subtitle right `665px` vs `next` left `689px`); `0px` overflow.
+  - Mobile `390×844`: Arrows hidden, text/buttons stack cleanly, `0px` overflow.
+
+### Pending Work
+- `img/Person.png` and `img/Team.jpg` are now unreferenced and added to the cleanup list awaiting user approval before deletion.
+
+### Development Status
+- Session 3 Changes: **Completed**

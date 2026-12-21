@@ -597,7 +597,8 @@ a:hover {
 .ak-hero-overlay {
   position: absolute;
   inset: 0;
-  padding: 2rem 1rem 3.5rem;
+  z-index: 5;
+  padding: 2rem clamp(4.75rem, 6vw, 5.5rem) 3.25rem;
   display: flex;
   align-items: center;
   background: linear-gradient(
@@ -689,7 +690,7 @@ a:hover {
 .ak-slider-dots {
   position: absolute;
   inset-inline: 0;
-  bottom: 3rem;
+  bottom: 1.5rem;
   display: flex;
   justify-content: center;
   gap: 0.45rem;
@@ -720,6 +721,7 @@ a:hover {
     bottom: 1.25rem;
   }
   .ak-hero-overlay {
+    padding-inline: 1.25rem;
     padding-bottom: 2.5rem;
   }
 }
@@ -814,92 +816,6 @@ a:hover {
   content: "/";
   margin-right: 0.45rem;
   opacity: 0.55;
-}
-
-/* ============================================================================
-   Repository Stats Strip
-   ============================================================================ */
-.stats-strip {
-  margin-top: -2.25rem;
-  position: relative;
-  z-index: 20;
-}
-
-.stats-card {
-  background: var(--ak-surface);
-  border: 1px solid var(--ak-border);
-  border-radius: var(--ak-radius-lg);
-  box-shadow: var(--ak-shadow-md);
-  padding: 1.25rem 1.5rem;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1.25rem;
-}
-
-.stat-item {
-  display: flex;
-  align-items: center;
-  gap: 0.875rem;
-  padding-inline-end: 0.75rem;
-  border-inline-end: 1px solid var(--ak-border);
-}
-
-.stat-item:last-child {
-  border-inline-end: 0;
-}
-
-.stat-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--ak-radius-md);
-  background: var(--ak-primary-soft);
-  color: var(--ak-primary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.125rem;
-  flex-shrink: 0;
-}
-
-.stat-value {
-  font-size: 1.375rem;
-  font-weight: 800;
-  color: var(--ak-text);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.15;
-}
-
-.stat-label {
-  font-size: 0.8125rem;
-  color: var(--ak-text-muted);
-  font-weight: 500;
-}
-
-@media (max-width: 991.98px) {
-  .stats-card {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .stat-item:nth-child(2n) {
-    border-inline-end: 0;
-  }
-}
-
-@media (max-width: 575.98px) {
-  .stats-strip {
-    margin-top: 1rem;
-  }
-  .stats-card {
-    grid-template-columns: 1fr;
-  }
-  .stat-item {
-    border-inline-end: 0;
-    border-bottom: 1px solid var(--ak-border);
-    padding-bottom: 0.875rem;
-  }
-  .stat-item:last-child {
-    border-bottom: 0;
-    padding-bottom: 0;
-  }
 }
 
 /* ============================================================================
@@ -1260,62 +1176,6 @@ a:hover {
   background: var(--ak-primary);
   border-color: var(--ak-primary);
   color: #ffffff;
-}
-
-/* ============================================================================
-   Team Cards & Group Photo
-   ============================================================================ */
-.team-card {
-  background: var(--ak-surface);
-  border: 1px solid var(--ak-border);
-  border-radius: var(--ak-radius-lg);
-  padding: 1.75rem 1.25rem;
-  text-align: center;
-  height: 100%;
-  box-shadow: var(--ak-shadow-xs);
-  transition: transform var(--ak-t-base) var(--ak-ease), box-shadow var(--ak-t-base) var(--ak-ease), border-color var(--ak-t-fast) var(--ak-ease);
-}
-
-.team-card:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--ak-shadow-md);
-  border-color: rgba(0, 114, 183, 0.35);
-}
-
-.team-avatar {
-  width: 104px;
-  height: 104px;
-  border-radius: 50%;
-  margin: 0 auto 1rem;
-  padding: 4px;
-  background: linear-gradient(135deg, var(--ak-primary-soft), var(--ak-surface));
-  border: 2px solid var(--ak-border);
-  overflow: hidden;
-}
-
-.team-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 50%;
-  display: block;
-}
-
-.group-photo-card {
-  margin-top: 2.25rem;
-  background: var(--ak-surface);
-  border: 1px solid var(--ak-border);
-  border-radius: var(--ak-radius-xl);
-  padding: 0.75rem;
-  box-shadow: var(--ak-shadow-sm);
-}
-
-.group-photo-card img {
-  width: 100%;
-  max-height: 460px;
-  object-fit: cover;
-  border-radius: var(--ak-radius-lg);
-  display: block;
 }
 
 /* ============================================================================

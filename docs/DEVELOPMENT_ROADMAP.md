@@ -31,6 +31,7 @@ To avoid breaking bookmarks or deleting files without approval, these items are 
 - `img/Thumbs.db` (607 KB Windows Explorer cache — safe to delete)
 - `img/Aviation - Copy.jpg` (168.5 KB duplicate of `img/Aviation.jpg` — safe to delete)
 - `img/about-2.jpg` (212.1 KB unreferenced — safe to delete)
+- `img/Person.png` & `img/Team.jpg` (1.5 MB combined — unreferenced after removing Our Team section)
 - `img/service-5.jpg` & `img/service-6.jpg` (26 KB combined, unreferenced — safe to delete)
 - `lib/waypoints/links.php` (stray PHP file in static site — safe to delete)
 - `lib/counterup/`, `lib/lightbox/`, `lib/waypoints/` (unused JS/CSS libs — safe to remove once confirmed)

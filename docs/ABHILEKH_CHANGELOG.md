@@ -367,7 +367,7 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 
 ---
 
-## Session 8 — Blog Module v2: OTP Auth, 15-Day Sessions, Auto-Publishing & Threaded Discussions
+## Session 9 — Blog Module v2: OTP Auth, 15-Day Sessions, Auto-Publishing & Threaded Discussions
 
 ### Session Information
 - **Date & Time:** 2026-12-21 12:14–12:22 UTC
@@ -403,7 +403,7 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 - **Firestore Rules Audit (`firebase-rules-auditor`):** **5 / 5** (`0` findings); released cleanly to `cloud.firestore/abhilekh-blog-db`.
 - **Automated Integration & Security Tests (`npm test`):** **7/7 test groups PASS** (`762ms`) verifying public access, `@shapoorji.com` restriction, CSRF header enforcement, unauthenticated `401` blocking, hashed OTP (never exposed), 60s resend cooldown, wrong/expired/reused OTP rejection, 15-day `HttpOnly` cookie (`Max-Age=1296000`), multi-image PNG+JPEG auto-publish + magic-byte rejection + XSS sanitization, threaded replies + duplicate `clientRequestId` dedup + report, owner-only edit/delete (`403` for other employee), soft-delete preserving threads, logout revocation, and private file blocking (`/.env`, `/firestore.rules`).
 - **Static Checks:** Clean `node --check js/blog.js` & `js/blog-config.js`; **14/14 HTML files** balanced (`0` errors).
-- **Live Browser QA (`http://127.0.0.1:8088`):** Running against seeded Express server.
+- **Live Browser QA (`http://127.0.0.1:8088`):** Interrupted before completion (not verified).
 
 ### Pending Work
 - Set `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `OTP_HMAC_SECRET`, and Firestore/Resend env vars on Cloud Run `abhilekh-blog-api`, then redeploy when ready.
@@ -411,4 +411,40 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 - End-to-end live email delivery test once Resend domain & API key are provided.
 
 ### Development Status
-- Session 8 (Blog Module v2): **Completed** (Cloud Run redeploy & Resend live key pending)
+- Session 9 (Blog Module v2): **Completed locally & pushed (`bd10a7f`)** (Cloud Run redeploy, Resend live key, and browser QA pending)
+
+---
+
+## Session 10 — Simplify Homepage Project Directory, Tighten Section Spacing & Update Site Map
+
+### Session Information
+- **Date & Time:** 2026-12-21 13:04–13:07 UTC
+- **Development Phase:** Phase 3 Refinement (User Requested)
+- **Objective:** Remove filter pills (`All`, `Live`, `Onboarding`), card corner badges, and status text (`LGBI Repository Active`, `Directory Preparing`) from `#sectors` on `index.html`; unify all 6 sector cards to a single `Explore Sector` button; reduce top padding by 40% on both `#sectors` (Project Directory) and `#blog` (Learnings From the Projects); and update `sitemap.html` with `Learning Resources` and `Submit a Blog`.
+
+### Changes Performed
+- **`index.html`:**
+  - Added `.sectors-section` class to `#sectors` and `.learnings-section` class to `#blog`.
+  - Removed the `.filter-pills` (`All (6)`, `Live (1)`, `Onboarding (5)`) bar and `"Showing 6 of 6 business segments"` counter.
+  - Removed `data-sector-status` attributes and corner `.status-pill.ak-card-badge` elements (`Live · 3 Projects`, `Onboarding`) from all 6 sector cards.
+  - Removed `LGBI Repository Active` and `Directory Preparing` text from all 6 card footers.
+  - Replaced `Open Sector` / `View Status` buttons with a single uniform `Explore Sector` (`btn btn-primary btn-sm`) button across all 6 sector cards inside `.ak-card-foot.ak-card-foot--single`.
+- **`css/style.css`:**
+  - Added `.ak-card-foot--single { justify-content: flex-start; }`.
+  - Added `.sectors-section, .learnings-section { padding-top: clamp(1.8rem, 3.3vw, 2.85rem); }` (40% reduction from `.section-block`'s `clamp(3rem, 5.5vw, 4.75rem)`).
+- **`sitemap.html`:**
+  - Updated meta description and hero lead to include Learning Hub, Blogs & Updates, and contribution links.
+  - Added `Learning Resources` (`learning.html#resources`) and `Submit a Blog (D&B Email OTP)` (`learning/blogs.html?action=submit`) under **Contribute & Resources**.
+
+### Files Modified
+- `index.html` — Simplified `#sectors` Project Directory and added spacing classes to `#sectors` and `#blog`.
+- `css/style.css` — Added `.ak-card-foot--single`, `.sectors-section`, and `.learnings-section`.
+- `sitemap.html` — Updated metadata, hero description, and added Learning Resources & Submit a Blog entries.
+- `docs/ABHILEKH_CHANGELOG.md` — Renumbered duplicate Session 8 to Session 9 and logged Session 10.
+
+### Testing
+- **Static Checks:** **PASS** — `index.html` (`errors=0, unclosed=[]`), `sitemap.html` (`errors=0, unclosed=[]`), `sitemap.xml` (valid XML), forbidden strings in `#sectors` (`[]`), `Explore Sector` count (`6`).
+- **Browser QA:** Cancelled by user prior to completion (not verified visually in browser).
+
+### Development Status
+- Session 10 Changes: **Completed (static-verified; pushed per user request)**

@@ -181,128 +181,106 @@
         </section>
 
         <!-- Business Segments / Sector-wise Project Directory -->
-        <section id="sectors" class="section-block section-block--surface">
+        <section id="sectors" class="section-block section-block--surface sectors-section">
             <div class="container">
-                <div class="d-flex flex-column flex-lg-row align-items-lg-end justify-content-between gap-3 mb-4">
-                    <div>
-                        <span class="section-eyebrow"><i class="fas fa-sitemap" aria-hidden="true"></i> Project Directory</span>
-                        <h2 class="section-title mb-1">Our Business Segments</h2>
-                        <p class="section-lead mb-0">Browse sector-wise project archives and technical document repositories.</p>
-                    </div>
-                    <div class="d-flex flex-column align-items-lg-end gap-2">
-                        <div class="filter-pills" role="group" aria-label="Filter business segments" data-sector-filters>
-                            <button type="button" class="filter-pill is-active" data-filter="all" aria-pressed="true">All (6)</button>
-                            <button type="button" class="filter-pill" data-filter="live" aria-pressed="false">Live (1)</button>
-                            <button type="button" class="filter-pill" data-filter="wip" aria-pressed="false">Onboarding (5)</button>
-                        </div>
-                        <span class="small text-muted" data-sector-count aria-live="polite">Showing 6 of 6 business segments</span>
-                    </div>
+                <div class="mb-4">
+                    <span class="section-eyebrow"><i class="fas fa-sitemap" aria-hidden="true"></i> Project Directory</span>
+                    <h2 class="section-title mb-1">Our Business Segments</h2>
+                    <p class="section-lead mb-0">Browse sector-wise project archives and technical document repositories.</p>
                 </div>
 
                 <div class="row g-4">
-                    <!-- Aviation (Live) -->
-                    <div class="col-md-6 col-lg-4 reveal-on-scroll" data-sector-status="live">
+                    <!-- Aviation -->
+                    <div class="col-md-6 col-lg-4 reveal-on-scroll">
                         <article class="ak-card">
                             <div class="ak-card-media">
                                 <img src="img/Aviation.jpg" loading="lazy" alt="Modern airport terminal architecture">
-                                <span class="status-pill status-pill--live ak-card-badge">Live · 3 Projects</span>
                             </div>
                             <div class="ak-card-body">
                                 <h3 class="ak-card-title">Aviation</h3>
                                 <p class="ak-card-text">We build futuristic airports, enhancing passenger flow, safety, and sustainability. These redefine air travel, boosting global trade and tourism.</p>
-                                <div class="ak-card-foot">
-                                    <span class="small text-muted fw-medium">LGBI Repository Active</span>
-                                    <a class="btn btn-primary btn-sm" href="aviation.html">Open Sector <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                                <div class="ak-card-foot ak-card-foot--single">
+                                    <a class="btn btn-primary btn-sm" href="aviation.html">Explore Sector <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                                 </div>
                             </div>
                         </article>
                     </div>
 
                     <!-- Commercial -->
-                    <div class="col-md-6 col-lg-4 reveal-on-scroll" data-sector-status="wip">
+                    <div class="col-md-6 col-lg-4 reveal-on-scroll">
                         <article class="ak-card">
                             <div class="ak-card-media">
                                 <img src="img/Commercial.jpg" loading="lazy" alt="Commercial office towers and IT park">
-                                <span class="status-pill status-pill--wip ak-card-badge">Onboarding</span>
                             </div>
                             <div class="ak-card-body">
                                 <h3 class="ak-card-title">Commercial</h3>
                                 <p class="ak-card-text">Sustainable spaces and innovative designs for offices, IT parks, and campuses that boost productivity and reshape urban landscapes for modern businesses.</p>
-                                <div class="ak-card-foot">
-                                    <span class="small text-muted fw-medium">Directory Preparing</span>
-                                    <a class="btn btn-soft btn-sm" href="commercial.html">View Status <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                                <div class="ak-card-foot ak-card-foot--single">
+                                    <a class="btn btn-primary btn-sm" href="commercial.html">Explore Sector <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                                 </div>
                             </div>
                         </article>
                     </div>
 
                     <!-- Healthcare & Hospitality -->
-                    <div class="col-md-6 col-lg-4 reveal-on-scroll" data-sector-status="wip">
+                    <div class="col-md-6 col-lg-4 reveal-on-scroll">
                         <article class="ak-card">
                             <div class="ak-card-media">
                                 <img src="img/Healthcare.jpg" loading="lazy" alt="Healthcare hospital and hospitality building">
-                                <span class="status-pill status-pill--wip ak-card-badge">Onboarding</span>
                             </div>
                             <div class="ak-card-body">
                                 <h3 class="ak-card-title">Healthcare &amp; Hospitality</h3>
                                 <p class="ak-card-text">Building hospitals and hotels with aesthetic appeal, prioritizing patient care and guest experiences, while ensuring operational efficiency and international standards.</p>
-                                <div class="ak-card-foot">
-                                    <span class="small text-muted fw-medium">Directory Preparing</span>
-                                    <a class="btn btn-soft btn-sm" href="healthcare.html">View Status <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                                <div class="ak-card-foot ak-card-foot--single">
+                                    <a class="btn btn-primary btn-sm" href="healthcare.html">Explore Sector <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                                 </div>
                             </div>
                         </article>
                     </div>
 
                     <!-- Institutional -->
-                    <div class="col-md-6 col-lg-4 reveal-on-scroll" data-sector-status="wip">
+                    <div class="col-md-6 col-lg-4 reveal-on-scroll">
                         <article class="ak-card">
                             <div class="ak-card-media">
                                 <img src="img/Institutional.jpg" loading="lazy" alt="Institutional university and research campus">
-                                <span class="status-pill status-pill--wip ak-card-badge">Onboarding</span>
                             </div>
                             <div class="ak-card-body">
                                 <h3 class="ak-card-title">Institutional</h3>
                                 <p class="ak-card-text">Eco-friendly designs foster education, innovation, and growth in research facilities and institutions.</p>
-                                <div class="ak-card-foot">
-                                    <span class="small text-muted fw-medium">Directory Preparing</span>
-                                    <a class="btn btn-soft btn-sm" href="institutional.html">View Status <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                                <div class="ak-card-foot ak-card-foot--single">
+                                    <a class="btn btn-primary btn-sm" href="institutional.html">Explore Sector <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                                 </div>
                             </div>
                         </article>
                     </div>
 
                     <!-- Residential -->
-                    <div class="col-md-6 col-lg-4 reveal-on-scroll" data-sector-status="wip">
+                    <div class="col-md-6 col-lg-4 reveal-on-scroll">
                         <article class="ak-card">
                             <div class="ak-card-media">
                                 <img src="img/Residential.jpg" loading="lazy" alt="Residential housing towers and community">
-                                <span class="status-pill status-pill--wip ak-card-badge">Onboarding</span>
                             </div>
                             <div class="ak-card-body">
                                 <h3 class="ak-card-title">Residential</h3>
                                 <p class="ak-card-text">Diverse living spaces from luxury to affordable, integrating modern amenities and community focus.</p>
-                                <div class="ak-card-foot">
-                                    <span class="small text-muted fw-medium">Directory Preparing</span>
-                                    <a class="btn btn-soft btn-sm" href="Residential.html">View Status <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                                <div class="ak-card-foot ak-card-foot--single">
+                                    <a class="btn btn-primary btn-sm" href="Residential.html">Explore Sector <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                                 </div>
                             </div>
                         </article>
                     </div>
 
                     <!-- Sports Facilities -->
-                    <div class="col-md-6 col-lg-4 reveal-on-scroll" data-sector-status="wip">
+                    <div class="col-md-6 col-lg-4 reveal-on-scroll">
                         <article class="ak-card">
                             <div class="ak-card-media">
                                 <img src="img/Sports Facilities.jpg" loading="lazy" alt="Modern sports stadium and arena facility">
-                                <span class="status-pill status-pill--wip ak-card-badge">Onboarding</span>
                             </div>
                             <div class="ak-card-body">
                                 <h3 class="ak-card-title">Sports Facilities</h3>
                                 <p class="ak-card-text">World-class sports infrastructure: stadiums and arenas meeting global standards for athletes and events.</p>
-                                <div class="ak-card-foot">
-                                    <span class="small text-muted fw-medium">Directory Preparing</span>
-                                    <a class="btn btn-soft btn-sm" href="sports.html">View Status <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                                <div class="ak-card-foot ak-card-foot--single">
+                                    <a class="btn btn-primary btn-sm" href="sports.html">Explore Sector <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                                 </div>
                             </div>
                         </article>
@@ -312,7 +290,7 @@
         </section>
 
         <!-- Learnings & Best Practices -->
-        <section id="blog" class="section-block">
+        <section id="blog" class="section-block learnings-section">
             <div class="container">
                 <div class="text-center mx-auto mb-5" style="max-width: 720px;">
                     <span class="section-eyebrow"><i class="fas fa-lightbulb" aria-hidden="true"></i> Best Practices &amp; Updates</span>

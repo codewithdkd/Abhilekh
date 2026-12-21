@@ -1121,6 +1121,15 @@ a:hover {
   border-top: 1px solid var(--ak-border);
 }
 
+.ak-card-foot--single {
+  justify-content: flex-start;
+}
+
+.sectors-section,
+.learnings-section {
+  padding-top: clamp(1.8rem, 3.3vw, 2.85rem);
+}
+
 /* ============================================================================
    Learnings / Blog Carousel
    ============================================================================ */

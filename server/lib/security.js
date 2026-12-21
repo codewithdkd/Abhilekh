@@ -3,8 +3,53 @@
 const crypto = require("node:crypto");
 
 const ALLOWED_HTML_TAGS = new Set([
-  "p", "br", "strong", "b", "em", "i", "u", "ul", "ol", "li", "blockquote", "h2", "h3", "h4", "a", "hr"
+  "p", "br", "strong", "b", "em", "i", "u", "s", "del", "sub", "sup",
+  "span", "div", "ul", "ol", "li", "blockquote",
+  "h1", "h2", "h3", "h4", "a", "hr", "img"
 ]);
+
+const SAFE_COLOR_RE = /^(#[0-9a-f]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)|[a-z]{3,20})$/i;
+const SAFE_FONT_SIZE_RE = /^(\d{1,2}(?:\.\d+)?(px|rem|em|%)|xx-small|x-small|small|medium|large|x-large|xx-large|smaller|larger)$/i;
+const SAFE_FONT_FAMILY_RE = /^[a-z0-9 ,"'_-]{1,80}$/i;
+const SAFE_TEXT_ALIGN_RE = /^(left|center|right|justify)$/i;
+const SAFE_INDENT_RE = /^\d{1,3}(?:\.\d+)?(px|rem|em)$/i;
+
+function sanitizeStyleAttr(rawStyle) {
+  const safeParts = [];
+  for (const decl of String(rawStyle || "").split(";")) {
+    const colonIdx = decl.indexOf(":");
+    if (colonIdx === -1) continue;
+    const prop = decl.slice(0, colonIdx).trim().toLowerCase();
+    const val = decl.slice(colonIdx + 1).trim();
+    if (!val || /url\s*\(|expression\s*\(|javascript:|import|\\/i.test(val)) continue;
+
+    if ((prop === "color" || prop === "background-color") && SAFE_COLOR_RE.test(val)) {
+      safeParts.push(`${prop}: ${val}`);
+    } else if (prop === "font-size" && SAFE_FONT_SIZE_RE.test(val)) {
+      safeParts.push(`${prop}: ${val}`);
+    } else if (prop === "font-family" && SAFE_FONT_FAMILY_RE.test(val)) {
+      safeParts.push(`${prop}: ${val}`);
+    } else if (prop === "text-align" && SAFE_TEXT_ALIGN_RE.test(val)) {
+      safeParts.push(`${prop}: ${val.toLowerCase()}`);
+    } else if ((prop === "padding-left" || prop === "margin-left") && SAFE_INDENT_RE.test(val)) {
+      safeParts.push(`${prop}: ${val}`);
+    }
+  }
+  return safeParts.join("; ");
+}
+
+function getAttr(attrs, name) {
+  const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i");
+  const m = String(attrs || "").match(re);
+  return m ? (m[1] ?? m[2] ?? m[3] ?? "").trim() : "";
+}
+
+function decodeBasicEntities(s) {
+  return String(s || "")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&amp;/gi, "&");
+}
 
 function normalizeEmail(raw) {
   return String(raw || "").trim().toLowerCase();
@@ -138,31 +183,55 @@ function formatInlineSafe(text) {
 }
 
 /**
- * Strict allowlist sanitizer for any stored HTML (defense-in-depth).
+ * Strict allowlist sanitizer for rich-text editor HTML (defense-in-depth).
+ * Preserves safe Word-like formatting (headings, font family, size, color, highlight, alignment, inline images).
  */
 function sanitizeHtmlAllowlist(rawHtml) {
   let cleaned = String(rawHtml || "")
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, "")
+    .replace(/<object\b[^>]*>[\s\S]*?<\/object>/gi, "")
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "");
 
   cleaned = cleaned.replace(/<\/?([a-z0-9]+)(\s[^>]*)?>/gi, (match, tagName, attrs = "") => {
     const tag = String(tagName).toLowerCase();
     const isClose = match.startsWith("</");
     if (!ALLOWED_HTML_TAGS.has(tag)) return "";
-    if (isClose) return `</${tag}>`;
-    if (tag === "br" || tag === "hr") return `<${tag}>`;
-    if (tag === "a") {
-      const hrefMatch = attrs.match(/href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
-      const rawHref = hrefMatch ? (hrefMatch[1] || hrefMatch[2] || hrefMatch[3] || "").trim() : "";
-      if (/^(https?:|mailto:)/i.test(rawHref)) {
-        const safeHref = escapeHtml(rawHref);
-        const rel = rawHref.toLowerCase().startsWith("mailto:") ? "" : ' target="_blank" rel="noopener noreferrer"';
-        return `<a href="${safeHref}"${rel}>`;
-      }
-      return "<a>";
+    if (isClose) {
+      if (tag === "br" || tag === "hr" || tag === "img") return "";
+      return `</${tag}>`;
     }
-    return `<${tag}>`;
+    if (tag === "br" || tag === "hr") return `<${tag}>`;
+
+    if (tag === "img") {
+      const rawSrc = decodeBasicEntities(getAttr(attrs, "src"));
+      const okInternal = /^\/api\/images\/img_[a-f0-9]{20}$/i.test(rawSrc);
+      const okHttp = /^https?:\/\/[^\s"'<>]+$/i.test(rawSrc);
+      if (!okInternal && !okHttp) return "";
+      const alt = escapeHtml(decodeBasicEntities(getAttr(attrs, "alt")).slice(0, 200));
+      return `<img src="${escapeHtml(rawSrc)}" alt="${alt}" loading="lazy">`;
+    }
+
+    const outAttrs = [];
+    if (tag === "a") {
+      const rawHref = decodeBasicEntities(getAttr(attrs, "href"));
+      if (/^(https?:|mailto:)/i.test(rawHref)) {
+        outAttrs.push(`href="${escapeHtml(rawHref)}"`);
+        if (!rawHref.toLowerCase().startsWith("mailto:")) {
+          outAttrs.push('target="_blank" rel="noopener noreferrer"');
+        }
+      }
+    }
+
+    const rawStyle = decodeBasicEntities(getAttr(attrs, "style"));
+    if (rawStyle) {
+      const safeStyle = sanitizeStyleAttr(rawStyle);
+      if (safeStyle) outAttrs.push(`style="${escapeHtml(safeStyle)}"`);
+    }
+
+    return outAttrs.length ? `<${tag} ${outAttrs.join(" ")}>` : `<${tag}>`;
   });
 
   return cleaned.trim();

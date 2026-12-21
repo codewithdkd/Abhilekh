@@ -539,4 +539,44 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 - Commit and push Sessions 11–13 to `origin/main` when approved, then verify the live embedded Microsoft Form loads cleanly in a real browser.
 
 ### Development Status
-- Session 13 Changes: **Completed locally (static-verified; ready to push)**
+- Session 13 Changes: **Completed & pushed (`999196d`)**
+
+---
+
+## Session 14 — Open Blog Module (No Password/OTP), Word-Style Rich Text Editor & Nested Sub-Comments
+
+### Session Information
+- **Date & Time:** 2026-12-21 14:24–14:29 UTC
+- **Development Phase:** Blog Module Enhancement (User Requested)
+- **Objective:** Remove the OTP/password/session login system from the blog module so writing, commenting, replying, and nested sub-commenting are completely open; add a Word-style rich text editor (**Quill 2.0.3 Snow** with inline style attributors + built-in `contenteditable` fallback) supporting headings, subheadings, font family, font size, font color, highlight color, alignment, lists, blockquote, links, and inline image uploads alongside gallery photo attachments.
+
+### Changes Performed
+- **`server/lib/security.js`:** Extended `ALLOWED_HTML_TAGS` (`h1`–`h4`, `u`, `s`, `del`, `sub`, `sup`, `span`, `div`, `img`) and `sanitizeHtmlAllowlist()` to safely keep validated `style` declarations (`color`, `background-color`, `font-size`, `font-family`, `text-align`, `padding-left`, `margin-left`) and safe `<img src="/api/images/img_...">` / `https://` URLs while stripping `<script>`, `<style>`, `<iframe>`, `<object>`, `<svg>`, `onerror`, `javascript:`, `url(...)`, and `position`.
+- **`server/lib/db.js`:** Updated `findCommentByRequestId(clientRequestId, blogId)` on both `FirestoreRepository` and `MemoryRepository` so duplicate-submit protection works without an authenticated employee ID.
+- **`server/app.js`:**
+  - Removed mandatory `OTP_HMAC_SECRET` check, session cookie middleware (`attachSession`/`requireAuth`), and all `/api/auth/*` endpoints.
+  - Added open `POST /api/images` endpoint (CSRF + IP rate limit + magic-byte validation + `<= 680 KB` cap) for inline images inside the Word-style editor.
+  - Opened `POST /api/blogs` (no login/OTP; honeypot + rate limit + sanitized `contentHtml` + optional `shortDescription` + optional gallery photos; auto-picks cover from gallery or first inline image).
+  - Opened `POST /api/blogs/:slug/comments` (no login/OTP; supports unlimited nested `parentId` sub-comments) and `POST /api/comments/:id/report` (IP-hashed dedup).
+  - Disabled anonymous `PATCH`/`DELETE /api/comments/:id` (`403`) so nobody can edit/delete other people's comments in open mode.
+- **`js/blog.js`:** Removed OTP dialog, session chip, and logout logic; built `createRichEditor()` using **Quill 2 Snow** with inline style attributors (Heading 1/2/Subheading/4/Normal, Font Family, Font Size `12px–32px`, Font Color, Highlight Color, Bold/Italic/Underline/Strike, Alignment, Bullet/Numbered Lists, Indent, Blockquote, Link, Inline Image upload to `POST /api/images`, Clear Formatting, live word count) plus an automatic native `contenteditable` Word-like toolbar fallback if CDN is blocked. Updated Discussions to show open comment box immediately and unlimited recursive `Reply` forms on comments and sub-comments.
+- **`css/blog.css`:** Removed unused `.auth-chip*` and `.otp-input` rules; added `.article-prose img`, wider `.blog-modal--wide` (`960px`), `.word-editor-shell`, readable Quill 2 font/size/heading picker labels, and fallback toolbar styles.
+- **`learning.html`, `learning/blogs.html`, `learning/article.html`, `sitemap.html`:** Removed `[data-blog-auth-bar]`, loaded Quill 2.0.3 Snow CSS/JS on `learning.html` and `learning/blogs.html`, and updated copy to reflect open Word-style writing & discussions (no OTP).
+- **`server/tests/blog-api.test.js`:** Replaced OTP tests with 7 open-mode test groups verifying `404` on `/api/auth/request-otp`, CSRF enforcement, inline image magic-byte validation, rich-text XSS sanitization, open blog publish with rich HTML + inline image + gallery photo, 3-level nested comment/reply/sub-comment threads + dedup + report + `403` tamper guard, and private file blocking.
+
+### Files Modified
+- `server/lib/security.js`, `server/lib/db.js`, `server/app.js`, `server/tests/blog-api.test.js`, `js/blog.js`, `css/blog.css`, `learning.html`, `learning/blogs.html`, `learning/article.html`, `sitemap.html`, `docs/ABHILEKH_CHANGELOG.md`.
+
+### Testing
+- **`npm test`:** **PASS (`8/8`, `325ms`)** — all 7 subtests passed.
+- **Static Checks:** `node --check` passed on `js/blog.js`, `server/app.js`, `server/lib/security.js`; all **15 HTML files** balanced (`0` errors, `0` leftover `data-blog-auth-bar`).
+- **Browser QA (`http://127.0.0.1:8088`, `1440×900`):** **PASS**
+  - `/learning/blogs` (`200 OK`): Clicking **Write a Blog** opened **Write a Blog Article** dialog immediately with zero OTP/login prompt (`No login required · Publishes immediately to Blogs & Updates.`); Quill 2.0.3 Snow toolbar rendered Heading/Subheading (`Normal`), Font (`Inter`), Size, Bold/Italic/Underline/Strike, Text Color, Highlight, Alignment, Ordered/Bullet Lists, Indent, Blockquote, Link, Insert Image, and Clean formatting; `0px` horizontal overflow; `0` local JS errors.
+  - Featured article (`/learning/blogs/guwahati-airport-terminal-roof-geometry-modular-bim-coordination-blog-1001`, `200 OK`): Open comment box (`Your name *`, `Email (optional)`, textarea, **Post Comment**) visible immediately with zero login prompt; clicking **Reply** on an existing reply opened an inline sub-comment reply form (`Your name *`, `Reply to Deepak Kumar…`, **Cancel**, **Post Reply**); `0px` horizontal overflow; `0` local JS errors. *(Only expected VM-blocked `fonts.googleapis.com` error.)*
+
+### Pending Work
+- **Cloud Run Redeploy:** Live `abhilekh-blog-api` on Cloud Run (`arcane-vault-x52jj`) still runs the v1 build until redeployed with these updated files + Firestore env vars (`DB_BACKEND=firestore`, `STORAGE_PROVIDER=firestore`, `FIREBASE_PROJECT_ID=arcane-vault-x52jj`, `FIRESTORE_DATABASE_ID=abhilekh-blog-db`).
+- **GitHub Push:** Waiting for user permission before pushing to `origin/main`.
+
+### Development Status
+- Session 14 Changes: **Completed & QA-verified locally (ready to push & redeploy Cloud Run)**

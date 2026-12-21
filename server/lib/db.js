@@ -365,11 +365,11 @@ class FirestoreRepository {
     return snap.exists ? { id: snap.id, ...snap.data() } : null;
   }
 
-  async findCommentByRequestId(clientRequestId, employeeId) {
-    if (!clientRequestId) return null;
+  async findCommentByRequestId(clientRequestId, blogId) {
+    if (!clientRequestId || !blogId) return null;
     const snap = await this.col.comments
+      .where("blogId", "==", blogId)
       .where("clientRequestId", "==", clientRequestId)
-      .where("employeeId", "==", employeeId)
       .limit(1)
       .get();
     return snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
@@ -625,11 +625,11 @@ class MemoryRepository {
     return this.comments.get(commentId) || null;
   }
 
-  async findCommentByRequestId(clientRequestId, employeeId) {
-    if (!clientRequestId) return null;
+  async findCommentByRequestId(clientRequestId, blogId) {
+    if (!clientRequestId || !blogId) return null;
     return (
       [...this.comments.values()].find(
-        (c) => c.clientRequestId === clientRequestId && c.employeeId === employeeId
+        (c) => c.clientRequestId === clientRequestId && c.blogId === blogId
       ) || null
     );
   }

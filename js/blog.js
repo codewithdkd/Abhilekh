@@ -1,13 +1,11 @@
 /**
- * Abhilekh — Blogs & Updates Frontend Module (v2)
+ * Abhilekh — Blogs & Updates Frontend Module (Open / No-Password Edition)
  * Features:
- *  - 100% public reading: browse, search, filter, read articles, view galleries & discussions WITHOUT login.
- *  - Lazy company-email (@shapoorji.com) OTP auth modal triggered ONLY on contribute actions:
- *      Submit a Blog, Add Comment, Reply, Edit, Delete, Report.
- *  - Auto-resumes the exact pending action after OTP verification.
- *  - 15-day server-managed HttpOnly session cookie (never localStorage), visible auth chip & Logout button.
- *  - Multi-photograph blog submission with client-side canvas compression, previews, captions, remove/replace, and auto-publish.
- *  - Threaded comments & replies with owner-only edit/delete, reporting, pagination, and duplicate-submit protection.
+ *  - Open reading, open blog publishing, open commenting, and unlimited nested sub-comments (zero OTP/login/password).
+ *  - Word-like rich text editor (Quill 2 Snow with inline style attributors + built-in contenteditable fallback):
+ *      Headings/Subheadings, Font Family, Font Size, Font Color, Highlight Color, Bold/Italic/Underline/Strike,
+ *      Alignment, Bullet & Numbered Lists, Blockquote, Link, Inline Image Upload, Clear Formatting.
+ *  - Multiple attached cover/gallery photographs with client-side canvas compression, previews, captions, replace/remove.
  *  - Strictly XSS-safe rendering via createElement/textContent/replaceChildren + allowlist DOMParser sanitizer.
  */
 (function () {
@@ -16,7 +14,6 @@
   const cfg = Object.assign(
     {
       apiBaseUrl: "",
-      allowedDomain: "shapoorji.com",
       pageSize: 6,
       commentsPageSize: 10,
       maxImages: 10,
@@ -25,10 +22,19 @@
     window.ABHILEKH_BLOG_CONFIG || {}
   );
   const API_BASE = String(cfg.apiBaseUrl || "").replace(/\/+$/, "");
+  const NAME_STORAGE_KEY = "abhilekh_blog_author_name";
 
   const ALLOWED_TAGS = new Set([
-    "P", "BR", "STRONG", "B", "EM", "I", "U", "UL", "OL", "LI", "BLOCKQUOTE", "H2", "H3", "H4", "A", "HR"
+    "P", "BR", "STRONG", "B", "EM", "I", "U", "S", "DEL", "SUB", "SUP",
+    "SPAN", "DIV", "UL", "OL", "LI", "BLOCKQUOTE",
+    "H1", "H2", "H3", "H4", "A", "HR", "IMG"
   ]);
+
+  const SAFE_COLOR_RE = /^(#[0-9a-f]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)|[a-z]{3,20})$/i;
+  const SAFE_FONT_SIZE_RE = /^(\d{1,2}(?:\.\d+)?(px|rem|em|%)|xx-small|x-small|small|medium|large|x-large|xx-large|smaller|larger)$/i;
+  const SAFE_FONT_FAMILY_RE = /^[a-z0-9 ,"'_-]{1,80}$/i;
+  const SAFE_TEXT_ALIGN_RE = /^(left|center|right|justify)$/i;
+  const SAFE_INDENT_RE = /^\d{1,3}(?:\.\d+)?(px|rem|em)$/i;
 
   const DEFAULT_CATEGORIES = [
     { slug: "company-news", name: "Company News" },
@@ -41,22 +47,24 @@
     { slug: "sustainability", name: "Sustainability" }
   ];
 
-  // Shared client session state (hydrated via HttpOnly cookie check /api/auth/me — NEVER localStorage)
-  const authState = {
-    checked: false,
-    authenticated: false,
-    employee: null
-  };
-  let authListeners = [];
   let cachedCategories = null;
 
-  function onAuthChange(fn) {
-    authListeners.push(fn);
+  function getSavedName() {
+    try {
+      return localStorage.getItem(NAME_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
   }
 
-  function notifyAuthChange() {
-    authListeners.forEach((fn) => fn(authState));
-    renderAuthBars();
+  function saveDisplayName(name) {
+    const clean = String(name || "").trim().slice(0, 100);
+    if (!clean) return;
+    try {
+      localStorage.setItem(NAME_STORAGE_KEY, clean);
+    } catch {
+      // Ignore storage errors
+    }
   }
 
   function resolveAssetUrl(rawUrl) {
@@ -131,6 +139,29 @@
     return node;
   }
 
+  function sanitizeStyleValue(rawStyle) {
+    const out = [];
+    for (const decl of String(rawStyle || "").split(";")) {
+      const idx = decl.indexOf(":");
+      if (idx === -1) continue;
+      const prop = decl.slice(0, idx).trim().toLowerCase();
+      const val = decl.slice(idx + 1).trim();
+      if (!val || /url\s*\(|expression\s*\(|javascript:|import|\\/i.test(val)) continue;
+      if ((prop === "color" || prop === "background-color") && SAFE_COLOR_RE.test(val)) {
+        out.push(`${prop}: ${val}`);
+      } else if (prop === "font-size" && SAFE_FONT_SIZE_RE.test(val)) {
+        out.push(`${prop}: ${val}`);
+      } else if (prop === "font-family" && SAFE_FONT_FAMILY_RE.test(val)) {
+        out.push(`${prop}: ${val}`);
+      } else if (prop === "text-align" && SAFE_TEXT_ALIGN_RE.test(val)) {
+        out.push(`${prop}: ${val.toLowerCase()}`);
+      } else if ((prop === "padding-left" || prop === "margin-left") && SAFE_INDENT_RE.test(val)) {
+        out.push(`${prop}: ${val}`);
+      }
+    }
+    return out.join("; ");
+  }
+
   function buildSafeFragment(rawHtml) {
     const frag = document.createDocumentFragment();
     const doc = new DOMParser().parseFromString(String(rawHtml || ""), "text/html");
@@ -146,6 +177,19 @@
         }
         return sub;
       }
+
+      if (src.tagName === "IMG") {
+        const rawSrc = (src.getAttribute("src") || "").trim();
+        const okInternal = /^\/api\/images\/img_[a-f0-9]{20}$/i.test(rawSrc);
+        const okHttp = /^https?:\/\/[^\s"'<>]+$/i.test(rawSrc);
+        if (!okInternal && !okHttp) return null;
+        const img = document.createElement("img");
+        img.setAttribute("src", resolveAssetUrl(rawSrc));
+        img.setAttribute("alt", (src.getAttribute("alt") || "").slice(0, 200));
+        img.setAttribute("loading", "lazy");
+        return img;
+      }
+
       const out = document.createElement(src.tagName.toLowerCase());
       if (src.tagName === "A") {
         const href = src.getAttribute("href") || "";
@@ -162,6 +206,13 @@
           // Ignore invalid href
         }
       }
+
+      const rawStyle = src.getAttribute("style");
+      if (rawStyle) {
+        const safeStyle = sanitizeStyleValue(rawStyle);
+        if (safeStyle) out.setAttribute("style", safeStyle);
+      }
+
       for (const child of src.childNodes) {
         const safeChild = cloneNodeSafe(child);
         if (safeChild) out.append(safeChild);
@@ -209,7 +260,6 @@
       if (!res.ok) {
         const err = new Error(data.error || `HTTP ${res.status}`);
         err.status = res.status;
-        err.code = data.code;
         err.retryAfterSeconds = data.retryAfterSeconds;
         throw err;
       }
@@ -229,315 +279,7 @@
   }
 
   // =========================================================================
-  // Auth Session Management (Cookie-backed, 15 days; ZERO localStorage tokens)
-  // =========================================================================
-  async function refreshSession() {
-    try {
-      const data = await apiGet("/api/auth/me");
-      authState.authenticated = Boolean(data.authenticated && data.employee);
-      authState.employee = data.employee || null;
-    } catch {
-      authState.authenticated = false;
-      authState.employee = null;
-    } finally {
-      authState.checked = true;
-      notifyAuthChange();
-    }
-    return authState;
-  }
-
-  async function logoutSession() {
-    try {
-      await apiRequest("/api/auth/logout", { method: "POST" });
-    } catch {
-      // Clear local UI state even if network blips
-    }
-    authState.authenticated = false;
-    authState.employee = null;
-    notifyAuthChange();
-  }
-
-  function renderAuthBars() {
-    document.querySelectorAll("[data-blog-auth-bar]").forEach((bar) => {
-      if (!authState.authenticated || !authState.employee) {
-        bar.replaceChildren();
-        return;
-      }
-      const display = authState.employee.name || authState.employee.email;
-      const chip = el("div", { className: "auth-chip", title: `Verified as ${authState.employee.email}` }, [
-        el("i", { className: "fas fa-check-circle", "aria-hidden": "true" }),
-        el("span", { className: "auth-chip-label", text: display }),
-        el("button", {
-          type: "button",
-          className: "auth-chip-logout",
-          text: "Logout",
-          onClick: () => logoutSession()
-        })
-      ]);
-      bar.replaceChildren(chip);
-    });
-  }
-
-  // =========================================================================
-  // Company Email OTP Verification Modal (Lazy — ONLY triggered on contribute)
-  // =========================================================================
-  let otpDialog = null;
-  let otpPendingAction = null;
-  let otpCooldownTimer = null;
-
-  function ensureOtpDialog() {
-    if (otpDialog) return otpDialog;
-
-    const dialog = el("dialog", {
-      id: "blogOtpDialog",
-      className: "blog-modal",
-      "aria-label": "Company email OTP verification"
-    });
-
-    const titleEl = el("h2", { className: "h5 mb-0", text: "Verify Company Email" });
-    const closeBtn = el("button", {
-      type: "button",
-      className: "btn btn-sm btn-outline-secondary",
-      text: "Close",
-      "aria-label": "Close verification dialog",
-      onClick: () => {
-        otpPendingAction = null;
-        dialog.close();
-      }
-    });
-
-    const head = el("div", { className: "blog-modal-head" }, [
-      el("div", { className: "d-flex align-items-center gap-2" }, [
-        el("i", { className: "fas fa-shield-alt text-primary", "aria-hidden": "true" }),
-        titleEl
-      ]),
-      closeBtn
-    ]);
-
-    const body = el("div", { className: "blog-modal-body" });
-    const feedback = el("div", { className: "mb-3 d-none", role: "alert" });
-
-    // Step 1: Email entry
-    const emailInput = el("input", {
-      type: "email",
-      id: "otpEmailInput",
-      className: "form-control",
-      placeholder: `your.name@${cfg.allowedDomain}`,
-      autocomplete: "email",
-      required: true
-    });
-    const sendBtn = el("button", {
-      type: "submit",
-      className: "btn btn-primary w-100",
-      text: "Send Verification Code"
-    });
-    const step1 = el(
-      "form",
-      {
-        className: "d-grid gap-3",
-        onSubmit: async (e) => {
-          e.preventDefault();
-          await handleSendOtp();
-        }
-      },
-      [
-        el("p", {
-          className: "small text-body mb-0",
-          text: `Public browsing needs no login. To contribute blogs or join discussions, verify your @${cfg.allowedDomain} email with a 6-digit OTP. Your session lasts 15 days.`
-        }),
-        el("div", {}, [
-          el("label", { className: "form-label small fw-semibold", for: "otpEmailInput", text: "Company Email Address" }),
-          emailInput
-        ]),
-        sendBtn
-      ]
-    );
-
-    // Step 2: OTP entry
-    const otpInput = el("input", {
-      type: "text",
-      id: "otpCodeInput",
-      className: "form-control otp-input",
-      inputmode: "numeric",
-      autocomplete: "one-time-code",
-      maxlength: "6",
-      placeholder: "••••••",
-      required: true
-    });
-    const verifyBtn = el("button", {
-      type: "submit",
-      className: "btn btn-primary w-100",
-      text: "Verify & Continue"
-    });
-    const resendBtn = el("button", {
-      type: "button",
-      className: "btn btn-soft btn-sm",
-      disabled: true,
-      text: "Resend Code",
-      onClick: async () => {
-        await handleSendOtp();
-      }
-    });
-    const changeEmailBtn = el("button", {
-      type: "button",
-      className: "btn btn-link btn-sm text-decoration-none p-0",
-      text: "Change email",
-      onClick: () => {
-        step2.classList.add("d-none");
-        step1.classList.remove("d-none");
-        setFeedback("");
-        emailInput.focus();
-      }
-    });
-    const sentToLabel = el("p", { className: "small text-body mb-0" });
-
-    const step2 = el(
-      "form",
-      {
-        className: "d-grid gap-3 d-none",
-        onSubmit: async (e) => {
-          e.preventDefault();
-          await handleVerifyOtp();
-        }
-      },
-      [
-        sentToLabel,
-        el("div", {}, [
-          el("label", { className: "form-label small fw-semibold", for: "otpCodeInput", text: "6-Digit Verification Code" }),
-          otpInput
-        ]),
-        verifyBtn,
-        el("div", { className: "d-flex align-items-center justify-content-between" }, [changeEmailBtn, resendBtn])
-      ]
-    );
-
-    function setFeedback(msg, kind = "error") {
-      if (!msg) {
-        feedback.className = "mb-3 d-none";
-        feedback.textContent = "";
-        return;
-      }
-      feedback.className = `blog-feedback blog-feedback--${kind} mb-3`;
-      feedback.textContent = msg;
-    }
-
-    function startCooldown(seconds = 60) {
-      window.clearInterval(otpCooldownTimer);
-      let left = Number(seconds) || 60;
-      resendBtn.disabled = true;
-      resendBtn.textContent = `Resend in ${left}s`;
-      otpCooldownTimer = window.setInterval(() => {
-        left -= 1;
-        if (left <= 0) {
-          window.clearInterval(otpCooldownTimer);
-          resendBtn.disabled = false;
-          resendBtn.textContent = "Resend Code";
-        } else {
-          resendBtn.textContent = `Resend in ${left}s`;
-        }
-      }, 1000);
-    }
-
-    async function handleSendOtp() {
-      const email = emailInput.value.trim().toLowerCase();
-      if (!email.endsWith(`@${cfg.allowedDomain}`)) {
-        setFeedback(`Please enter a valid @${cfg.allowedDomain} company email address.`);
-        return;
-      }
-      sendBtn.disabled = true;
-      resendBtn.disabled = true;
-      setFeedback("Sending verification code…", "info");
-      try {
-        const res = await apiRequest("/api/auth/request-otp", {
-          method: "POST",
-          json: { email }
-        });
-        sentToLabel.replaceChildren(
-          "We sent a 6-digit code to ",
-          el("strong", { text: email }),
-          ". It expires in 5 minutes."
-        );
-        step1.classList.add("d-none");
-        step2.classList.remove("d-none");
-        otpInput.value = "";
-        setFeedback(res.message || "Verification code sent.", "success");
-        startCooldown(res.cooldownSeconds || 60);
-        otpInput.focus();
-      } catch (err) {
-        setFeedback(err.message || "Unable to send OTP.");
-        if (err.retryAfterSeconds) startCooldown(err.retryAfterSeconds);
-      } finally {
-        sendBtn.disabled = false;
-      }
-    }
-
-    async function handleVerifyOtp() {
-      const email = emailInput.value.trim().toLowerCase();
-      const otp = otpInput.value.replace(/\D/g, "").slice(0, 6);
-      if (otp.length !== 6) {
-        setFeedback("Enter the 6-digit numeric verification code from your email.");
-        return;
-      }
-      verifyBtn.disabled = true;
-      setFeedback("Verifying code…", "info");
-      try {
-        const data = await apiRequest("/api/auth/verify-otp", {
-          method: "POST",
-          json: { email, otp }
-        });
-        authState.authenticated = true;
-        authState.employee = data.employee;
-        authState.checked = true;
-        notifyAuthChange();
-        window.clearInterval(otpCooldownTimer);
-
-        const pending = otpPendingAction;
-        otpPendingAction = null;
-        dialog.close();
-        if (typeof pending === "function") {
-          pending(data.employee);
-        }
-      } catch (err) {
-        setFeedback(err.message || "Verification failed.");
-      } finally {
-        verifyBtn.disabled = false;
-      }
-    }
-
-    dialog.addEventListener("click", (e) => {
-      if (e.target === dialog) {
-        otpPendingAction = null;
-        dialog.close();
-      }
-    });
-
-    body.append(feedback, step1, step2);
-    dialog.append(head, body);
-    document.body.append(dialog);
-    otpDialog = { dialog, emailInput, step1, step2, setFeedback };
-    return otpDialog;
-  }
-
-  async function requireVerifiedEmployee(onVerified) {
-    if (!authState.checked) {
-      await refreshSession();
-    }
-    if (authState.authenticated && authState.employee) {
-      onVerified(authState.employee);
-      return;
-    }
-    const modal = ensureOtpDialog();
-    otpPendingAction = onVerified;
-    modal.step2.classList.add("d-none");
-    modal.step1.classList.remove("d-none");
-    modal.setFeedback("");
-    if (typeof modal.dialog.showModal === "function") modal.dialog.showModal();
-    else modal.dialog.setAttribute("open", "");
-    modal.emailInput.focus();
-  }
-
-  // =========================================================================
-  // Client-Side Image Compression (keeps images crisp & <= 600 KB for Firestore)
+  // Client-Side Image Compression & Standalone Upload (for inline editor imgs)
   // =========================================================================
   async function compressImageIfNeeded(file) {
     const validTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -574,8 +316,288 @@
     throw new Error(`"${file.name}" is still too large after compression. Please pick a smaller photo.`);
   }
 
+  async function uploadInlineImage(file) {
+    const processed = await compressImageIfNeeded(file);
+    const fd = new FormData();
+    fd.append("image", processed, processed.name);
+    const res = await apiRequest("/api/images", {
+      method: "POST",
+      body: fd,
+      timeoutMs: 30000
+    });
+    return res.imageUrl;
+  }
+
+  function countWords(text) {
+    const clean = String(text || "").trim();
+    if (!clean) return 0;
+    return clean.split(/\s+/).length;
+  }
+
   // =========================================================================
-  // Blog Submission & Auto-Publish Modal
+  // Word-Like Rich Text Editor (Quill 2 Snow + Native ContentEditable Fallback)
+  // =========================================================================
+  function createRichEditor(container, { onStatus, onError }) {
+    const inlineFileInput = el("input", {
+      type: "file",
+      className: "d-none",
+      accept: "image/jpeg,image/png,image/webp,image/gif"
+    });
+    container.append(inlineFileInput);
+
+    const statusText = el("span", { text: "Word-style editor ready · 0 words" });
+    const statusHint = el("span", { text: "Use the image icon to insert photos inline" });
+    const statusBar = el("div", { className: "word-editor-status" }, [statusText, statusHint]);
+
+    let api = null;
+
+    if (typeof window.Quill === "function") {
+      // Register inline style attributors so font, size, color, highlight & align render identically on article pages
+      try {
+        const FontStyle = window.Quill.import("attributors/style/font");
+        FontStyle.whitelist = ["Inter, sans-serif", "Arial, sans-serif", "Georgia, serif", '"Times New Roman", serif', '"Courier New", monospace'];
+        window.Quill.register(FontStyle, true);
+
+        const SizeStyle = window.Quill.import("attributors/style/size");
+        SizeStyle.whitelist = ["12px", "14px", "16px", "18px", "22px", "26px", "32px"];
+        window.Quill.register(SizeStyle, true);
+
+        const AlignStyle = window.Quill.import("attributors/style/align");
+        window.Quill.register(AlignStyle, true);
+      } catch {
+        // Proceed with Quill defaults if import path differs
+      }
+
+      const editorHost = el("div");
+      container.append(editorHost, statusBar);
+
+      const quill = new window.Quill(editorHost, {
+        theme: "snow",
+        placeholder: "Write your blog post here… Use the toolbar for Headings, Subheadings, Fonts, Sizes, Colors, Lists, and Inline Images.",
+        modules: {
+          toolbar: {
+            container: [
+              [{ header: [1, 2, 3, 4, false] }],
+              [{ font: ["Inter, sans-serif", "Arial, sans-serif", "Georgia, serif", '"Times New Roman", serif', '"Courier New", monospace'] }],
+              [{ size: ["12px", "14px", "16px", "18px", "22px", "26px", "32px"] }],
+              ["bold", "italic", "underline", "strike"],
+              [{ color: [] }, { background: [] }],
+              [{ align: [] }],
+              [{ list: "ordered" }, { list: "bullet" }, { indent: "-1" }, { indent: "+1" }],
+              ["blockquote", "link", "image"],
+              ["clean"]
+            ],
+            handlers: {
+              image() {
+                inlineFileInput.value = "";
+                inlineFileInput.click();
+              }
+            }
+          }
+        }
+      });
+
+      const updateCount = () => {
+        const w = countWords(quill.getText());
+        statusText.textContent = `Word-style editor · ${w} word${w === 1 ? "" : "s"}`;
+      };
+      quill.on("text-change", updateCount);
+
+      inlineFileInput.addEventListener("change", async () => {
+        const file = inlineFileInput.files?.[0];
+        if (!file) return;
+        onError("");
+        onStatus("Uploading inline image…");
+        try {
+          const imageUrl = await uploadInlineImage(file);
+          const range = quill.getSelection(true) || { index: quill.getLength() };
+          quill.insertEmbed(range.index, "image", resolveAssetUrl(imageUrl), "user");
+          quill.setSelection(range.index + 1, 0);
+          onStatus("Inline image inserted.");
+        } catch (err) {
+          onError(err.message || "Could not upload inline image.");
+        }
+      });
+
+      // Normalize resolved API_BASE back to relative /api/images/... on submit so stored HTML stays portable
+      api = {
+        getHtml() {
+          const html = quill.getSemanticHTML ? quill.getSemanticHTML() : quill.root.innerHTML;
+          return API_BASE ? html.split(`${API_BASE}/api/images/`).join("/api/images/") : html;
+        },
+        getText() {
+          return quill.getText().trim();
+        },
+        clear() {
+          quill.setText("");
+          updateCount();
+        },
+        focus() {
+          quill.focus();
+        }
+      };
+    } else {
+      // Built-in Word-like contenteditable fallback when Quill CDN is unavailable/blocked
+      const surface = el("div", {
+        className: "word-fallback-surface",
+        contenteditable: "true",
+        role: "textbox",
+        "aria-multiline": "true",
+        "aria-label": "Article content editor",
+        "data-placeholder": "Write your blog post here… Use the toolbar above for Headings, Subheadings, Font, Size, Color, Lists, and Images."
+      });
+
+      const exec = (cmd, val = null) => {
+        surface.focus();
+        try {
+          document.execCommand(cmd, false, val);
+        } catch {
+          // Ignore unsupported command
+        }
+        updateCount();
+      };
+
+      const headingSelect = el("select", { "aria-label": "Text style" }, [
+        el("option", { value: "P", text: "Normal" }),
+        el("option", { value: "H1", text: "Heading 1" }),
+        el("option", { value: "H2", text: "Heading 2" }),
+        el("option", { value: "H3", text: "Subheading" }),
+        el("option", { value: "H4", text: "Heading 4" })
+      ]);
+      headingSelect.addEventListener("change", () => exec("formatBlock", headingSelect.value));
+
+      const fontSelect = el("select", { "aria-label": "Font family" }, [
+        el("option", { value: "Inter, sans-serif", text: "Inter" }),
+        el("option", { value: "Arial, sans-serif", text: "Arial" }),
+        el("option", { value: "Georgia, serif", text: "Georgia" }),
+        el("option", { value: '"Times New Roman", serif', text: "Times New Roman" }),
+        el("option", { value: '"Courier New", monospace', text: "Courier New" })
+      ]);
+      fontSelect.addEventListener("change", () => {
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount && !sel.isCollapsed) {
+          const span = document.createElement("span");
+          span.style.fontFamily = fontSelect.value;
+          span.append(sel.getRangeAt(0).extractContents());
+          sel.getRangeAt(0).insertNode(span);
+        }
+      });
+
+      const sizeSelect = el("select", { "aria-label": "Font size" }, [
+        el("option", { value: "", text: "Size" }),
+        el("option", { value: "12px", text: "12px" }),
+        el("option", { value: "14px", text: "14px" }),
+        el("option", { value: "16px", text: "16px" }),
+        el("option", { value: "18px", text: "18px" }),
+        el("option", { value: "22px", text: "22px" }),
+        el("option", { value: "26px", text: "26px" }),
+        el("option", { value: "32px", text: "32px" })
+      ]);
+      sizeSelect.addEventListener("change", () => {
+        if (!sizeSelect.value) return;
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount && !sel.isCollapsed) {
+          const span = document.createElement("span");
+          span.style.fontSize = sizeSelect.value;
+          span.append(sel.getRangeAt(0).extractContents());
+          sel.getRangeAt(0).insertNode(span);
+        }
+        sizeSelect.value = "";
+      });
+
+      const textColorInput = el("input", { type: "color", value: "#0f172a", "aria-label": "Font color" });
+      textColorInput.addEventListener("input", () => exec("foreColor", textColorInput.value));
+
+      const bgColorInput = el("input", { type: "color", value: "#fef08a", "aria-label": "Highlight color" });
+      bgColorInput.addEventListener("input", () => exec("hiliteColor", bgColorInput.value));
+
+      const mkBtn = (label, title, onClick) =>
+        el("button", { type: "button", title, "aria-label": title, onClick }, [label]);
+
+      const toolbar = el("div", { className: "word-fallback-toolbar", role: "toolbar", "aria-label": "Formatting toolbar" }, [
+        headingSelect,
+        fontSelect,
+        sizeSelect,
+        mkBtn(el("strong", { text: "B" }), "Bold", () => exec("bold")),
+        mkBtn(el("em", { text: "I" }), "Italic", () => exec("italic")),
+        mkBtn(el("u", { text: "U" }), "Underline", () => exec("underline")),
+        mkBtn(el("s", { text: "S" }), "Strikethrough", () => exec("strikeThrough")),
+        el("label", { className: "word-fallback-color", title: "Font color" }, ["A", textColorInput]),
+        el("label", { className: "word-fallback-color", title: "Highlight color" }, ["Bg", bgColorInput]),
+        mkBtn("≡L", "Align left", () => exec("justifyLeft")),
+        mkBtn("≡C", "Align center", () => exec("justifyCenter")),
+        mkBtn("≡R", "Align right", () => exec("justifyRight")),
+        mkBtn("• List", "Bullet list", () => exec("insertUnorderedList")),
+        mkBtn("1. List", "Numbered list", () => exec("insertOrderedList")),
+        mkBtn("❝", "Blockquote", () => exec("formatBlock", "BLOCKQUOTE")),
+        mkBtn("Link", "Insert link", () => {
+          const url = window.prompt("Enter link URL (https://...):");
+          if (url && /^https?:\/\//i.test(url.trim())) exec("createLink", url.trim());
+        }),
+        mkBtn("🖼 Image", "Insert inline image", () => {
+          inlineFileInput.value = "";
+          inlineFileInput.click();
+        }),
+        mkBtn("Clear", "Clear formatting", () => exec("removeFormat"))
+      ]);
+
+      const updateCount = () => {
+        const w = countWords(surface.textContent || "");
+        statusText.textContent = `Word-style editor · ${w} word${w === 1 ? "" : "s"}`;
+      };
+      surface.addEventListener("input", updateCount);
+
+      inlineFileInput.addEventListener("change", async () => {
+        const file = inlineFileInput.files?.[0];
+        if (!file) return;
+        onError("");
+        onStatus("Uploading inline image…");
+        try {
+          const imageUrl = await uploadInlineImage(file);
+          surface.focus();
+          const img = document.createElement("img");
+          img.src = resolveAssetUrl(imageUrl);
+          img.alt = file.name.replace(/\.[^.]+$/, "");
+          const sel = window.getSelection();
+          if (sel && sel.rangeCount && surface.contains(sel.anchorNode)) {
+            const range = sel.getRangeAt(0);
+            range.insertNode(img);
+            range.collapse(false);
+          } else {
+            surface.append(img);
+          }
+          updateCount();
+          onStatus("Inline image inserted.");
+        } catch (err) {
+          onError(err.message || "Could not upload inline image.");
+        }
+      });
+
+      container.append(toolbar, surface, statusBar);
+
+      api = {
+        getHtml() {
+          const html = surface.innerHTML || "";
+          return API_BASE ? html.split(`${API_BASE}/api/images/`).join("/api/images/") : html;
+        },
+        getText() {
+          return (surface.textContent || "").trim();
+        },
+        clear() {
+          surface.replaceChildren();
+          updateCount();
+        },
+        focus() {
+          surface.focus();
+        }
+      };
+    }
+
+    return api;
+  }
+
+  // =========================================================================
+  // Open Blog Writing & Publishing Modal (No Password / OTP)
   // =========================================================================
   let submitDialogState = null;
 
@@ -596,7 +618,7 @@
     const dialog = el("dialog", {
       id: "blogSubmitDialog",
       className: "blog-modal blog-modal--wide",
-      "aria-label": "Submit a blog article"
+      "aria-label": "Write and publish a blog article"
     });
 
     const closeBtn = el("button", {
@@ -608,8 +630,8 @@
 
     const head = el("div", { className: "blog-modal-head" }, [
       el("div", { className: "d-flex align-items-center gap-2" }, [
-        el("i", { className: "fas fa-pen-nib text-primary", "aria-hidden": "true" }),
-        el("h2", { className: "h5 mb-0", text: "Publish a Blog Article" })
+        el("i", { className: "fas fa-file-alt text-primary", "aria-hidden": "true" }),
+        el("h2", { className: "h5 mb-0", text: "Write a Blog Article" })
       ]),
       closeBtn
     ]);
@@ -618,12 +640,61 @@
     const feedback = el("div", { className: "mb-3 d-none", role: "alert" });
     const successPane = el("div", { className: "d-none text-center py-3" });
 
-    const nameInput = el("input", { type: "text", id: "blogAuthorName", className: "form-control", required: true, maxlength: "100", placeholder: "Your full name" });
-    const emailReadonly = el("input", { type: "email", id: "blogAuthorEmail", className: "form-control bg-light", readOnly: true, disabled: true });
-    const titleInput = el("input", { type: "text", id: "blogTitleInput", className: "form-control", required: true, minlength: "5", maxlength: "160", placeholder: "Clear headline for your project story or update" });
+    const nameInput = el("input", {
+      type: "text",
+      id: "blogAuthorName",
+      className: "form-control",
+      required: true,
+      minlength: "2",
+      maxlength: "100",
+      placeholder: "Your full name"
+    });
+    const emailInput = el("input", {
+      type: "email",
+      id: "blogAuthorEmail",
+      className: "form-control",
+      maxlength: "160",
+      placeholder: "Optional — for publish confirmation email"
+    });
+    const titleInput = el("input", {
+      type: "text",
+      id: "blogTitleInput",
+      className: "form-control",
+      required: true,
+      minlength: "5",
+      maxlength: "160",
+      placeholder: "Enter blog headline"
+    });
     const catSelect = el("select", { id: "blogCategorySelect", className: "form-select", required: true });
-    const descInput = el("textarea", { id: "blogShortDesc", className: "form-control", rows: "2", required: true, minlength: "15", maxlength: "320", placeholder: "Concise 1–2 sentence summary shown on blog cards" });
-    const contentInput = el("textarea", { id: "blogContentInput", className: "form-control", rows: "7", required: true, minlength: "40", maxlength: "40000", placeholder: "Write your full article here. Use blank lines for paragraphs, '- ' for bullet points, '## ' for subheadings, and **bold** for emphasis." });
+    const descInput = el("textarea", {
+      id: "blogShortDesc",
+      className: "form-control",
+      rows: "2",
+      maxlength: "320",
+      placeholder: "Optional 1–2 sentence summary for blog cards (auto-generated if left blank)"
+    });
+    const trapInput = el("input", {
+      type: "text",
+      name: "website",
+      tabindex: "-1",
+      autocomplete: "off"
+    });
+
+    function setFeedback(msg, kind = "error") {
+      if (!msg) {
+        feedback.className = "mb-3 d-none";
+        feedback.textContent = "";
+        return;
+      }
+      feedback.className = `blog-feedback blog-feedback--${kind} mb-3`;
+      feedback.textContent = msg;
+    }
+
+    const editorShell = el("div", { className: "word-editor-shell" });
+    const editor = createRichEditor(editorShell, {
+      onStatus: (msg) => setFeedback(msg, "info"),
+      onError: (msg) => setFeedback(msg, "error")
+    });
 
     const fileInput = el("input", {
       type: "file",
@@ -638,7 +709,7 @@
       accept: "image/jpeg,image/png,image/webp,image/gif"
     });
     let replaceIndex = -1;
-    let selectedPhotos = []; // { file, previewUrl, caption }
+    let selectedPhotos = [];
 
     const previewGrid = el("div", { className: "upload-preview-grid" });
     const dropzone = el(
@@ -666,26 +737,16 @@
         }
       },
       [
-        el("i", { className: "fas fa-cloud-upload-alt fa-2x text-primary mb-2", "aria-hidden": "true" }),
-        el("div", { className: "fw-semibold text-dark small", text: "Click or drag photographs here to upload" }),
-        el("div", { className: "small text-muted", text: `JPEG, PNG, WebP, or GIF · Up to ${cfg.maxImages} photos (auto-optimized before upload)` })
+        el("i", { className: "fas fa-images fa-lg text-primary mb-2", "aria-hidden": "true" }),
+        el("div", { className: "fw-semibold text-dark small", text: "Attach cover & gallery photographs (optional)" }),
+        el("div", { className: "small text-muted", text: `Click or drag JPEG, PNG, WebP, or GIF · Up to ${cfg.maxImages} photos` })
       ]
     );
 
     const publishBtn = el("button", { type: "submit", className: "btn btn-primary" }, [
-      el("i", { className: "fas fa-rocket", "aria-hidden": "true" }),
-      " Publish Immediately"
+      el("i", { className: "fas fa-paper-plane", "aria-hidden": "true" }),
+      " Publish Blog"
     ]);
-
-    function setFeedback(msg, kind = "error") {
-      if (!msg) {
-        feedback.className = "mb-3 d-none";
-        feedback.textContent = "";
-        return;
-      }
-      feedback.className = `blog-feedback blog-feedback--${kind} mb-3`;
-      feedback.textContent = msg;
-    }
 
     function renderPreviews() {
       const cards = selectedPhotos.map((item, idx) => {
@@ -733,8 +794,7 @@
 
     async function addFiles(fileList) {
       setFeedback("");
-      const files = Array.from(fileList);
-      for (const f of files) {
+      for (const f of Array.from(fileList)) {
         if (selectedPhotos.length >= cfg.maxImages) {
           setFeedback(`Maximum ${cfg.maxImages} photographs allowed per article.`);
           break;
@@ -780,19 +840,39 @@
         className: "d-grid gap-3",
         onSubmit: async (e) => {
           e.preventDefault();
-          if (!selectedPhotos.length) {
-            setFeedback("Please upload at least one photograph before publishing.");
+          const authorName = nameInput.value.trim();
+          const title = titleInput.value.trim();
+          const html = editor.getHtml();
+          const plainText = editor.getText();
+
+          if (authorName.length < 2) {
+            setFeedback("Please enter your name (at least 2 characters).");
+            nameInput.focus();
             return;
           }
+          if (title.length < 5) {
+            setFeedback("Please enter a blog title (at least 5 characters).");
+            titleInput.focus();
+            return;
+          }
+          if (plainText.length < 10 && !/<img\b/i.test(html)) {
+            setFeedback("Please write at least 10 characters in your article.");
+            editor.focus();
+            return;
+          }
+
           publishBtn.disabled = true;
-          setFeedback("Uploading photographs and publishing your article…", "info");
+          setFeedback("Publishing your article…", "info");
 
           const fd = new FormData();
-          fd.append("employeeName", nameInput.value.trim());
-          fd.append("title", titleInput.value.trim());
+          fd.append("authorName", authorName);
+          fd.append("authorEmail", emailInput.value.trim());
+          fd.append("title", title);
           fd.append("category", catSelect.value);
           fd.append("shortDescription", descInput.value.trim());
-          fd.append("content", contentInput.value.trim());
+          fd.append("contentHtml", html);
+          fd.append("content", plainText);
+          fd.append("website", trapInput.value);
           fd.append("captions", JSON.stringify(selectedPhotos.map((p) => p.caption)));
           selectedPhotos.forEach((p) => fd.append("images", p.file, p.file.name));
 
@@ -802,21 +882,16 @@
               body: fd,
               timeoutMs: 45000
             });
+            saveDisplayName(authorName);
             const publishedUrl = articleHref(res.article.slug, false);
             const absoluteDisplay = res.article.absoluteUrl || new URL(publishedUrl, location.origin).href;
 
-            if (authState.employee) {
-              authState.employee.name = nameInput.value.trim();
-              notifyAuthChange();
-            }
-
-            // Reset form & previews
             selectedPhotos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
             selectedPhotos = [];
             renderPreviews();
             titleInput.value = "";
             descInput.value = "";
-            contentInput.value = "";
+            editor.clear();
 
             const copyBtn = el("button", {
               type: "button",
@@ -841,9 +916,7 @@
               el("h3", { className: "h5 mb-2", text: "Your Blog Is Now Live!" }),
               el("p", {
                 className: "small text-muted mb-3",
-                text: res.confirmationEmailSent
-                  ? `Article ${res.article.blog_id} has been published and a confirmation email was sent to ${authState.employee?.email || "your inbox"}.`
-                  : `Article ${res.article.blog_id} has been published to the public Blogs & Updates archive.`
+                text: `Article ${res.article.blog_id} has been published to Blogs & Updates.`
               }),
               el("div", { className: "p-2 bg-light border rounded small font-monospace mb-3 text-break", text: absoluteDisplay }),
               el("div", { className: "d-flex flex-wrap justify-content-center gap-2" }, [
@@ -865,11 +938,6 @@
             );
             successPane.classList.remove("d-none");
           } catch (err) {
-            if (err.status === 401) {
-              dialog.close();
-              requireVerifiedEmployee(() => openSubmitDialog());
-              return;
-            }
             setFeedback(err.message || "Unable to publish article.");
           } finally {
             publishBtn.disabled = false;
@@ -877,14 +945,15 @@
         }
       },
       [
+        el("div", { className: "visually-hidden", "aria-hidden": "true" }, [trapInput]),
         el("div", { className: "row g-3" }, [
           el("div", { className: "col-md-6" }, [
-            el("label", { className: "form-label small fw-semibold", for: "blogAuthorName", text: "Employee Name *" }),
+            el("label", { className: "form-label small fw-semibold", for: "blogAuthorName", text: "Your Name *" }),
             nameInput
           ]),
           el("div", { className: "col-md-6" }, [
-            el("label", { className: "form-label small fw-semibold", for: "blogAuthorEmail", text: "Verified Company Email" }),
-            emailReadonly
+            el("label", { className: "form-label small fw-semibold", for: "blogAuthorEmail", text: "Email (Optional)" }),
+            emailInput
           ])
         ]),
         el("div", { className: "row g-3" }, [
@@ -898,22 +967,22 @@
           ])
         ]),
         el("div", {}, [
-          el("label", { className: "form-label small fw-semibold", for: "blogShortDesc", text: "Short Description *" }),
+          el("label", { className: "form-label small fw-semibold", for: "blogShortDesc", text: "Short Summary (Optional)" }),
           descInput
         ]),
         el("div", {}, [
-          el("label", { className: "form-label small fw-semibold", for: "blogContentInput", text: "Full Article Content *" }),
-          contentInput
+          el("label", { className: "form-label small fw-semibold", text: "Article Content * (Word-style editor — Heading, Font, Size, Color & Inline Images)" }),
+          editorShell
         ]),
         el("div", {}, [
-          el("label", { className: "form-label small fw-semibold", text: "Photographs * (First photo becomes cover)" }),
+          el("label", { className: "form-label small fw-semibold", text: "Attached Photographs Gallery (Optional)" }),
           fileInput,
           replaceInput,
           dropzone,
           previewGrid
         ]),
         el("div", { className: "d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top" }, [
-          el("span", { className: "small text-muted", text: "Published immediately to the public Blogs & Updates archive." }),
+          el("span", { className: "small text-muted", text: "No login required · Publishes immediately to Blogs & Updates." }),
           el("div", { className: "d-flex gap-2" }, [
             el("button", { type: "button", className: "btn btn-outline-secondary", text: "Cancel", onClick: () => dialog.close() }),
             publishBtn
@@ -930,7 +999,7 @@
     dialog.append(head, body);
     document.body.append(dialog);
 
-    submitDialogState = { dialog, form, successPane, nameInput, emailReadonly, catSelect, setFeedback };
+    submitDialogState = { dialog, form, successPane, nameInput, catSelect, setFeedback };
     return submitDialogState;
   }
 
@@ -938,8 +1007,7 @@
     const state = ensureSubmitDialog();
     const cats = await loadCategoryOptions();
     state.catSelect.replaceChildren(...cats.map((c) => el("option", { value: c.slug, text: c.name })));
-    state.nameInput.value = authState.employee?.name || "";
-    state.emailReadonly.value = authState.employee?.email || "";
+    if (!state.nameInput.value) state.nameInput.value = getSavedName();
     state.setFeedback("");
     state.successPane.classList.add("d-none");
     state.form.classList.remove("d-none");
@@ -950,11 +1018,10 @@
 
   function initSubmitTriggers() {
     document.querySelectorAll("[data-open-blog-submit]").forEach((btn) => {
-      btn.addEventListener("click", () => requireVerifiedEmployee(() => openSubmitDialog()));
+      btn.addEventListener("click", () => openSubmitDialog());
     });
-    // Support deep link: /learning/blogs?action=submit
     if (new URLSearchParams(location.search).get("action") === "submit") {
-      requireVerifiedEmployee(() => openSubmitDialog());
+      openSubmitDialog();
     }
   }
 
@@ -1023,7 +1090,7 @@
   }
 
   // =========================================================================
-  // Learning Hub & Homepage Previews (Public, zero auth)
+  // Learning Hub & Homepage Previews
   // =========================================================================
   async function initLearningPreview(rootEl) {
     try {
@@ -1032,7 +1099,7 @@
         renderOfflineState(
           rootEl,
           "No published blogs yet",
-          "Be the first @shapoorji.com contributor to publish a project update or engineering insight."
+          "Be the first contributor to write a project update or engineering insight."
         );
         return;
       }
@@ -1041,7 +1108,7 @@
       renderOfflineState(
         rootEl,
         "No published updates available right now",
-        "Please check back shortly or click Submit a Blog to share a project update."
+        "Please check back shortly or click Write a Blog to share a project update."
       );
     }
   }
@@ -1217,7 +1284,7 @@
   }
 
   // =========================================================================
-  // Threaded Comments & Discussions Module (Public read, OTP only on write)
+  // Open Threaded Comments & Unlimited Sub-Comments (No Password / Login)
   // =========================================================================
   function mountCommentsSection(container, slug) {
     const state = {
@@ -1227,9 +1294,8 @@
       totalComments: 0,
       hasMore: false,
       activeReplyFor: null,
-      activeEditFor: null,
       activeReportFor: null,
-      composerOpen: false
+      composerOpen: true
     };
 
     const headingCount = el("span", { className: "text-muted fw-normal", text: "" });
@@ -1255,13 +1321,11 @@
         el("button", {
           type: "button",
           className: "btn btn-primary btn-sm",
-          onClick: () =>
-            requireVerifiedEmployee(() => {
-              state.composerOpen = true;
-              renderComposer();
-              const ta = composerHost.querySelector("textarea");
-              if (ta) ta.focus();
-            })
+          onClick: () => {
+            state.composerOpen = true;
+            renderComposer();
+            composerHost.querySelector("textarea")?.focus();
+          }
         }, [el("i", { className: "fas fa-plus", "aria-hidden": "true" }), " Add Comment"])
       ]),
       composerHost,
@@ -1272,7 +1336,7 @@
     container.replaceChildren(section);
 
     function renderComposer() {
-      if (!authState.authenticated || !state.composerOpen) {
+      if (!state.composerOpen) {
         composerHost.replaceChildren();
         return;
       }
@@ -1280,18 +1344,27 @@
       const nameInput = el("input", {
         type: "text",
         className: "form-control form-control-sm",
-        placeholder: "Your display name",
-        value: authState.employee?.name || "",
+        placeholder: "Your name *",
+        value: getSavedName(),
+        required: true,
+        minlength: "2",
         maxlength: "100"
+      });
+      const emailInput = el("input", {
+        type: "email",
+        className: "form-control form-control-sm",
+        placeholder: "Email (optional)",
+        maxlength: "160"
       });
       const textArea = el("textarea", {
         className: "form-control",
         rows: "3",
-        placeholder: "Share your question, insight, or experience from this project…",
+        placeholder: "Write a comment, question, or insight… (no login required)",
         required: true,
         minlength: "2",
         maxlength: "2000"
       });
+      const trap = el("input", { type: "text", name: "website", tabindex: "-1", autocomplete: "off" });
       const msgEl = el("div", { className: "d-none mt-2", role: "alert" });
       const submitBtn = el("button", { type: "submit", className: "btn btn-primary btn-sm", text: "Post Comment" });
       let reqId = makeClientRequestId();
@@ -1302,10 +1375,18 @@
           className: "comment-composer",
           onSubmit: async (e) => {
             e.preventDefault();
+            const authorName = nameInput.value.trim();
             const content = textArea.value.trim();
+            if (authorName.length < 2) {
+              msgEl.className = "blog-feedback blog-feedback--error mt-2";
+              msgEl.textContent = "Please enter your name (at least 2 characters).";
+              nameInput.focus();
+              return;
+            }
             if (content.length < 2) {
               msgEl.className = "blog-feedback blog-feedback--error mt-2";
               msgEl.textContent = "Please write at least 2 characters.";
+              textArea.focus();
               return;
             }
             submitBtn.disabled = true;
@@ -1314,25 +1395,19 @@
               await apiRequest(`/api/blogs/${encodeURIComponent(slug)}/comments`, {
                 method: "POST",
                 json: {
+                  authorName,
+                  authorEmail: emailInput.value.trim(),
                   content,
-                  employeeName: nameInput.value.trim(),
+                  website: trap.value,
                   clientRequestId: reqId
                 }
               });
-              if (nameInput.value.trim() && authState.employee) {
-                authState.employee.name = nameInput.value.trim();
-                notifyAuthChange();
-              }
+              saveDisplayName(authorName);
               textArea.value = "";
               reqId = makeClientRequestId();
-              state.composerOpen = false;
               state.page = 1;
               await loadComments(false);
             } catch (err) {
-              if (err.status === 401) {
-                requireVerifiedEmployee(() => renderComposer());
-                return;
-              }
               msgEl.className = "blog-feedback blog-feedback--error mt-2";
               msgEl.textContent = err.message || "Unable to post comment.";
             } finally {
@@ -1341,95 +1416,40 @@
           }
         },
         [
-          el("div", { className: "row g-2 mb-2 align-items-center" }, [
+          el("div", { className: "visually-hidden", "aria-hidden": "true" }, [trap]),
+          el("div", { className: "row g-2 mb-2" }, [
             el("div", { className: "col-sm-6" }, [nameInput]),
-            el("div", { className: "col-sm-6 small text-muted text-sm-end", text: `Posting as ${authState.employee?.email || ""}` })
+            el("div", { className: "col-sm-6" }, [emailInput])
           ]),
           textArea,
           msgEl,
-          el("div", { className: "d-flex justify-content-end gap-2 mt-2" }, [
-            el("button", {
-              type: "button",
-              className: "btn btn-outline-secondary btn-sm",
-              text: "Cancel",
-              onClick: () => {
-                state.composerOpen = false;
-                renderComposer();
-              }
-            }),
-            submitBtn
-          ])
+          el("div", { className: "d-flex justify-content-end gap-2 mt-2" }, [submitBtn])
         ]
       );
       composerHost.replaceChildren(form);
     }
 
     function renderCommentNode(comment) {
-      const isOwner = Boolean(
-        authState.authenticated &&
-          authState.employee &&
-          !comment.is_deleted &&
-          comment.employee_id === authState.employee.id
-      );
-
-      const edited = comment.updated_at && comment.created_at && comment.updated_at !== comment.created_at && !comment.is_deleted;
-
       const actions = [];
       if (!comment.is_deleted) {
         actions.push(
           el("button", {
             type: "button",
             className: "comment-action-btn",
-            onClick: () =>
-              requireVerifiedEmployee(() => {
-                state.activeReplyFor = state.activeReplyFor === comment.id ? null : comment.id;
-                state.activeEditFor = null;
-                state.activeReportFor = null;
-                renderComments();
-              })
-          }, [el("i", { className: "fas fa-reply", "aria-hidden": "true" }), " Reply"])
-        );
-      }
-
-      if (isOwner) {
-        actions.push(
+            onClick: () => {
+              state.activeReplyFor = state.activeReplyFor === comment.id ? null : comment.id;
+              state.activeReportFor = null;
+              renderComments();
+            }
+          }, [el("i", { className: "fas fa-reply", "aria-hidden": "true" }), " Reply"]),
           el("button", {
             type: "button",
             className: "comment-action-btn",
             onClick: () => {
-              state.activeEditFor = state.activeEditFor === comment.id ? null : comment.id;
+              state.activeReportFor = state.activeReportFor === comment.id ? null : comment.id;
               state.activeReplyFor = null;
-              state.activeReportFor = null;
               renderComments();
             }
-          }, [el("i", { className: "fas fa-edit", "aria-hidden": "true" }), " Edit"]),
-          el("button", {
-            type: "button",
-            className: "comment-action-btn comment-action-btn--danger",
-            onClick: async () => {
-              if (!window.confirm("Delete this comment?")) return;
-              try {
-                await apiRequest(`/api/comments/${encodeURIComponent(comment.id)}`, { method: "DELETE" });
-                state.page = 1;
-                await loadComments(false);
-              } catch (err) {
-                if (err.status === 401) requireVerifiedEmployee(() => renderComments());
-              }
-            }
-          }, [el("i", { className: "fas fa-trash-alt", "aria-hidden": "true" }), " Delete"])
-        );
-      } else if (!comment.is_deleted) {
-        actions.push(
-          el("button", {
-            type: "button",
-            className: "comment-action-btn",
-            onClick: () =>
-              requireVerifiedEmployee(() => {
-                state.activeReportFor = state.activeReportFor === comment.id ? null : comment.id;
-                state.activeReplyFor = null;
-                state.activeEditFor = null;
-                renderComments();
-              })
           }, [el("i", { className: "far fa-flag", "aria-hidden": "true" }), " Report"])
         );
       }
@@ -1443,7 +1463,7 @@
               el("div", {
                 className: "text-muted",
                 style: "font-size: 0.76rem;",
-                text: `${formatDateTime(comment.created_at)}${edited ? " · edited" : ""}`
+                text: formatDateTime(comment.created_at)
               })
             ])
           ])
@@ -1452,74 +1472,69 @@
         actions.length ? el("div", { className: "comment-actions" }, actions) : null
       ];
 
-      // Inline Edit Form (owner only)
-      if (state.activeEditFor === comment.id) {
-        const ta = el("textarea", { className: "form-control form-control-sm", rows: "3", value: comment.content, maxlength: "2000", required: true });
-        ta.value = comment.content;
-        const msg = el("div", { className: "d-none mt-2", role: "alert" });
-        children.push(
-          el("form", {
-            className: "comment-inline-form",
-            onSubmit: async (e) => {
-              e.preventDefault();
-              try {
-                await apiRequest(`/api/comments/${encodeURIComponent(comment.id)}`, {
-                  method: "PATCH",
-                  json: { content: ta.value.trim() }
-                });
-                state.activeEditFor = null;
-                state.page = 1;
-                await loadComments(false);
-              } catch (err) {
-                msg.className = "blog-feedback blog-feedback--error mt-2";
-                msg.textContent = err.message || "Unable to update comment.";
-              }
-            }
-          }, [
-            ta,
-            msg,
-            el("div", { className: "d-flex justify-content-end gap-2 mt-2" }, [
-              el("button", { type: "button", className: "btn btn-outline-secondary btn-sm", text: "Cancel", onClick: () => { state.activeEditFor = null; renderComments(); } }),
-              el("button", { type: "submit", className: "btn btn-primary btn-sm", text: "Save Changes" })
-            ])
-          ])
-        );
-      }
-
-      // Inline Reply Form
+      // Inline Reply / Sub-comment Form (works on comments AND nested replies!)
       if (state.activeReplyFor === comment.id) {
-        const ta = el("textarea", { className: "form-control form-control-sm", rows: "2", placeholder: `Reply to ${comment.employee_name}…`, maxlength: "2000", required: true });
+        const nameInput = el("input", {
+          type: "text",
+          className: "form-control form-control-sm mb-2",
+          placeholder: "Your name *",
+          value: getSavedName(),
+          required: true,
+          minlength: "2",
+          maxlength: "100"
+        });
+        const ta = el("textarea", {
+          className: "form-control form-control-sm",
+          rows: "2",
+          placeholder: `Reply to ${comment.employee_name}…`,
+          maxlength: "2000",
+          required: true
+        });
         const msg = el("div", { className: "d-none mt-2", role: "alert" });
+        const replyBtn = el("button", { type: "submit", className: "btn btn-primary btn-sm", text: "Post Reply" });
         const reqId = makeClientRequestId();
+
         children.push(
           el("form", {
             className: "comment-inline-form",
             onSubmit: async (e) => {
               e.preventDefault();
+              const authorName = nameInput.value.trim();
+              const content = ta.value.trim();
+              if (authorName.length < 2 || content.length < 2) {
+                msg.className = "blog-feedback blog-feedback--error mt-2";
+                msg.textContent = "Please enter your name and reply text.";
+                return;
+              }
+              replyBtn.disabled = true;
               try {
                 await apiRequest(`/api/blogs/${encodeURIComponent(slug)}/comments`, {
                   method: "POST",
                   json: {
-                    content: ta.value.trim(),
+                    authorName,
+                    content,
                     parentId: comment.id,
-                    employeeName: authState.employee?.name || "",
                     clientRequestId: reqId
                   }
                 });
+                saveDisplayName(authorName);
                 state.activeReplyFor = null;
                 state.page = 1;
                 await loadComments(false);
               } catch (err) {
                 msg.className = "blog-feedback blog-feedback--error mt-2";
                 msg.textContent = err.message || "Unable to post reply.";
+              } finally {
+                replyBtn.disabled = false;
               }
             }
           }, [
+            nameInput,
             ta,
             msg,
             el("div", { className: "d-flex justify-content-end gap-2 mt-2" }, [
               el("button", { type: "button", className: "btn btn-outline-secondary btn-sm", text: "Cancel", onClick: () => { state.activeReplyFor = null; renderComments(); } }),
-              el("button", { type: "submit", className: "btn btn-primary btn-sm", text: "Post Reply" })
+              replyBtn
             ])
           ])
         );
@@ -1562,6 +1577,7 @@
         );
       }
 
+      // Recursively render unlimited nested sub-comments
       if (Array.isArray(comment.replies) && comment.replies.length > 0) {
         children.push(el("div", { className: "comment-replies" }, comment.replies.map(renderCommentNode)));
       }
@@ -1574,7 +1590,7 @@
       if (!state.items.length) {
         listHost.replaceChildren(
           el("div", { className: "p-4 text-center bg-light border rounded-3 text-muted small" }, [
-            "No comments yet. Be the first verified @shapoorji.com employee to start the discussion!"
+            "No comments yet. Be the first to share a thought or ask a question!"
           ])
         );
       } else {
@@ -1598,11 +1614,7 @@
       }
     }
 
-    onAuthChange(() => {
-      renderComposer();
-      renderComments();
-    });
-
+    renderComposer();
     loadComments(false);
   }
 
@@ -1772,8 +1784,6 @@
   document.addEventListener("DOMContentLoaded", () => {
     rewriteCrossOriginLinks();
     initSubmitTriggers();
-    // Silent cookie check ONLY to display contributor chip/logout if already verified (zero popups!)
-    refreshSession();
 
     const homePreview = document.querySelector("[data-blog-home-preview]");
     if (homePreview) initHomePreview(homePreview);

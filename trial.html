@@ -1,388 +1,184 @@
- <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 
-    <head>
-        <meta charset="utf-8">
-        <title>Guwahati Airport</title>
-        <meta content="width=device-width, initial-scale=1.0" name="viewport">
-        <meta content="" name="keywords">
-        <meta content="" name="description">
-        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/css/bootstrap.min.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
-        <!-- Google Web Fonts -->
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet"> 
+<head>
+    <meta charset="utf-8">
+    <title>Guwahati Airport — Folder Tree Browser | Abhilekh</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Multi-level folder tree document browser for the New Integrated Terminal Building at Guwahati Airport (LGBI).">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230072b7'/%3E%3Cpath d='M7 23h18a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-7l-2-3H7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2Z' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
 
-        <!-- Icon Font Stylesheet -->
-        <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.15.4/css/all.css"/>
-        <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.4.1/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.15.4/css/all.css" crossorigin="anonymous" referrerpolicy="no-referrer">
 
-        <!-- Libraries Stylesheet -->
-        <link href="lib/animate/animate.min.css" rel="stylesheet">
-        <link href="lib/lightbox/css/lightbox.min.css" rel="stylesheet">
-        <link href="lib/owlcarousel/assets/owl.carousel.min.css" rel="stylesheet">
+    <link href="css/bootstrap.min.css" rel="stylesheet">
+    <link href="css/style.css" rel="stylesheet">
+</head>
 
+<body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
 
-        <!-- Customized Bootstrap Stylesheet -->
-        <link href="css/bootstrap.min.css" rel="stylesheet">
-
-        <!-- Template Stylesheet -->
-        <link href="css/style.css" rel="stylesheet">
-
-        <!-- INLINE CSS FOr FILE Directory -->
-    <style>
-        .folder-container {
-            display: grid; /* Use grid layout */
-            grid-template-columns: repeat(4, 1fr); /* 4 columns per row */
-            gap: 20px; /* Space between items */
-            align-items: start; /* Align items at the top */
-        }
-
-        .folder-item {
-            display: flex;
-            flex-direction: column; /* Stack label and dropdown vertically */
-            gap: 5px; /* Space between label and dropdown */
-            min-width: 200px; /* Fixed size for each label and dropdown */
-            max-width: 200px;
-        }
-
-        .folder-label {
-            font-weight: bold; /* Bold labels for visibility */
-            text-align: left; /* Align text left */
-        }
-
-        .folder-dropdown {
-            width: 100%; /* Ensure dropdown fills the label width */
-            border-radius: 5px; /* Add rounded corners to dropdowns */
-        }
-
-        @media (max-width: 768px) {
-            .folder-container {
-                grid-template-columns: repeat(2, 1fr); /* 2 columns for smaller screens */
-            }
-        }
-
-        @media (max-width: 480px) {
-            .folder-container {
-                grid-template-columns: 1fr; /* Single column for very small screens */
-            }
-        }
-
-        /* Additional style for table responsiveness */
-        @media (max-width: 768px) {
-            .table-container {
-                overflow-x: auto;
-                -webkit-overflow-scrolling: touch; /* Smooth scrolling for touch devices */
-            }
-        }
-
-    </style>
-           <!-- INLINE CSS FOr FILE Directory Close -->
-    </head>
-
-    <body>
-
-        <!-- Spinner Start -->
-        <div id="spinner" class="show bg-white position-fixed translate-middle w-100 vh-100 top-50 start-50 d-flex align-items-center justify-content-center">
-            <div class="spinner-border text-primary" style="width: 3rem; height: 3rem;" role="status">
-                <span class="sr-only">Loading...</span>
-            </div>
-        </div>
-        <!-- Spinner End -->
-
-        
-       <!-- Navbar & Hero Start -->
-       <div class="container-fluid position-relative p-0">
-        <nav class="navbar navbar-expand-lg navbar-light px-4 px-lg-5 py-2 py-lg-0">
-            <a href="index.html" class="navbar-brand p-0">
-                <h1 class="text-primary"><!--<i class="fa-solid fa-folder me-3"> --></i>ABHILEKH -βeta</h1>
-             <!--   <h1 class="text-primary">
-                    <img src="img/Designer__11_-removebg-preview.png" alt="Icon" style="width: 24px; height: 24px; vertical-align: middle;">
-                    ABHILEKH
-                </h1>  -->
-                <!-- <img src="img/logo.png" alt="Logo"> -->
-            </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse">
-                <span class="fa fa-bars"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navbarCollapse">
-                <div class="navbar-nav ms-auto py-0">
-                    <a href="index.html" class="nav-item nav-link active">Home</a>
-                    <a href="Guwahati Airport.html#about" class="nav-item nav-link">About</a>
-                     
-                    <a href="index.html#blog" class="nav-item nav-link">Blogs</a> 
-                    <div class="nav-item dropdown">
-                        <a href="#" class="nav-link" data-bs-toggle="dropdown">
-                            <span class="dropdown-toggle">Projects</span>
-                        </a>
-                        <div class="dropdown-menu m-0">
-                            <a href="Inprogress.html" class="dropdown-item">Commercial</a>
-                            <a href="Inprogress.html" class="dropdown-item">Healthcare & Hospitality </a>
-                            <a href="aviation.html" class="dropdown-item">Aviation</a>
-                            <a href="Inprogress.html" class="dropdown-item">Institutional</a>
-                            <a href="Inprogress.html" class="dropdown-item">Residential</a>
-                            <a href="Inprogress.html" class="dropdown-item">Sports</a>
-                        </div>
-                    </div>
-                    <a href=" https://forms.office.com/r/26GnhX8R5u" class="nav-item nav-link">Suggestions</a>
-                <!-- </div>
-                <a href="#" class="btn btn-primary rounded-pill py-2 px-4 my-3 my-lg-0 flex-shrink-0">Button</a>
-            </div>-->
-        </nav>
-
-
-        <!-- Header Start -->
-        <div class="container-fluid bg-breadcrumb" style="
-        background: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.4)), url('img/Guwahati Airport.jpg'); /* Page-specific image */
-        background-position: center center;
-        background-repeat: no-repeat;
-        background-size: cover;
-        padding: 140px 0 100px 0;
-        transition: 0.5s;">
-        <div class="container text-center py-5" style="max-width: 900px;">
-            <h4 class="text-white display-4 mb-4 wow fadeInDown" data-wow-delay="0.1s">Development of New Integrated Terminal Building, Guwahati</h4>
-            <ol class="breadcrumb d-flex justify-content-center mb-0 wow fadeInDown" data-wow-delay="0.3s">
-            </ol>    
+    <div id="spinner" class="show bg-white position-fixed w-100 h-100 top-0 start-0 d-flex align-items-center justify-content-center">
+        <div class="spinner-border text-primary" style="width: 2.5rem; height: 2.5rem;" role="status">
+            <span class="visually-hidden">Loading...</span>
         </div>
     </div>
-            <!-- Header End -->
-        </div> 
 
-        </div>
-        <!-- Navbar & Hero End -->
-           <!-- About -->
-           <div id="about" class="container-fluid about py-5">
-            <div class="container py-5">
-                <div class="row g-5 align-items-center">
-                    <div class="col-xl-7 wow fadeInLeft" data-wow-delay="0.2s">
-                        <div>
-                            <h4 class="text-primary" style="font-size: 24px;">About</h4>
-                            <h4 class="mb-4" style="font-size: 34px;">A New Era for Guwahati Airport</h4>
-                            <p class="mb-4" style="text-align: justify;">
-                                
-                                Guwahati, the vibrant capital of Assam and gateway to India's Northeast, is poised for a transformative leap with the development of a new integrated terminal at <strong>Lokpriya Gopinath Bordoloi International Airport (LGBI)</strong>. Inspired by the natural beauty of Assam and the intricate elegance of Japanese origami, the terminal's design combines functionality with cultural and environmental harmony. Set to handle 13.1 million passengers annually by 2030, this state-of-the-art facility promises a seamless travel experience with spacious interiors, advanced baggage handling systems, modern security checkpoints, diverse retail and dining options, and eco-friendly construction.<br> 
-                               
-                             </p>
-                          </div>
-                    </div>
-                    
-                    <div class="col-xl-5 wow fadeInRight" data-wow-delay="0.2s">
-                        <div class="bg-primary rounded position-relative overflow-hidden">
-                            <img src="img/Airpng.png" class="img-fluid rounded w-100 first-image" alt="" style="height: 300px; object-fit: cover;">
+    <header class="site-header">
+        <nav class="navbar navbar-expand-lg px-3 px-lg-5" aria-label="Primary navigation">
+            <div class="container-fluid px-0">
+                <a href="index.html" class="brand-mark text-decoration-none">
+                    <span class="brand-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
+                            <path d="M8 13h8M8 17h5"/>
+                        </svg>
+                    </span>
+                    <span class="brand-text-wrap">
+                        <span class="brand-title">ABHILEKH <span class="brand-beta">Beta</span></span>
+                        <span class="brand-sub">Design &amp; Build · SPCL</span>
+                    </span>
+                </a>
 
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="fas fa-bars" aria-hidden="true"></span>
+                </button>
+
+                <div class="collapse navbar-collapse" id="navbarCollapse">
+                    <div class="navbar-nav ms-auto align-items-lg-center gap-lg-1 my-3 my-lg-0">
+                        <a href="index.html" class="nav-item nav-link">Home</a>
+                        <a href="Guwahati Airport.html#about" class="nav-item nav-link">Overview</a>
+                        <a href="Guwahati Airport.html#documents" class="nav-item nav-link active" aria-current="page">Documents</a>
+                        <a href="index.html#blog" class="nav-item nav-link">Learnings</a>
+                        <div class="nav-item dropdown">
+                            <a href="#" class="nav-link dropdown-toggle" id="projectsDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">Projects</a>
+                            <div class="dropdown-menu dropdown-menu-end" aria-labelledby="projectsDropdown">
+                                <a href="aviation.html" class="dropdown-item"><span>Aviation</span><span class="dropdown-dot dropdown-dot--live">Live</span></a>
+                                <a href="commercial.html" class="dropdown-item"><span>Commercial</span><span class="dropdown-dot dropdown-dot--wip">Soon</span></a>
+                                <a href="healthcare.html" class="dropdown-item"><span>Healthcare &amp; Hospitality</span><span class="dropdown-dot dropdown-dot--wip">Soon</span></a>
+                                <a href="institutional.html" class="dropdown-item"><span>Institutional</span><span class="dropdown-dot dropdown-dot--wip">Soon</span></a>
+                                <a href="Residential.html" class="dropdown-item"><span>Residential</span><span class="dropdown-dot dropdown-dot--wip">Soon</span></a>
+                                <a href="sports.html" class="dropdown-item"><span>Sports Facilities</span><span class="dropdown-dot dropdown-dot--wip">Soon</span></a>
+                            </div>
                         </div>
+                        <a href="https://forms.office.com/r/26GnhX8R5u" class="nav-item nav-link" target="_blank" rel="noopener noreferrer">Suggestions</a>
+                    </div>
+                    <button type="button" class="header-search-btn ms-lg-3" data-open-search aria-label="Search Abhilekh">
+                        <i class="fas fa-search" aria-hidden="true"></i>
+                        <span>Search</span>
+                        <span class="kbd-hint d-none d-xl-inline">Ctrl K</span>
+                    </button>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main id="main-content">
+        <section class="page-hero page-hero--guwahati">
+            <div class="container">
+                <nav aria-label="Breadcrumb">
+                    <ol class="ak-breadcrumb">
+                        <li><a href="index.html">Home</a></li>
+                        <li><a href="aviation.html">Aviation</a></li>
+                        <li><a href="Guwahati Airport.html">Guwahati Airport</a></li>
+                        <li aria-current="page">Folder Tree View</li>
+                    </ol>
+                </nav>
+                <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
+                    <h1 class="mb-0">Guwahati Airport File Directory</h1>
+                    <span class="status-pill status-pill--info">Folder Tree Mode (Sheet3)</span>
+                </div>
+                <p class="page-hero-lead">Interactive multi-level folder browser synced with the unified Abhilekh document engine.</p>
+            </div>
+        </section>
+
+        <section class="section-block">
+            <div class="container">
+                <div class="alert alert-primary border-0 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4" style="background: var(--ak-primary-soft); color: var(--ak-primary-dark);" role="status">
+                    <span><i class="fas fa-info-circle me-2" aria-hidden="true"></i>This Folder Tree view is now also built into the main Guwahati Airport repository page.</span>
+                    <a href="Guwahati Airport.html#documents" class="btn btn-primary btn-sm">Open Main Project Page</a>
+                </div>
+
+                <!-- NOTE: Existing client-side Google Sheets config preserved; restrict key by HTTP referrer in GCP Console (see docs/PROJECT_AUDIT.md). -->
+                <div
+                    id="guwahatiTreeDirectory"
+                    data-abhilekh-directory
+                    data-title="Guwahati Airport — Folder Hierarchy (Sheet3)"
+                    data-sheet-id="1k3qErbL9zMU0WS3zGCLgEDn-lG5B7lwt8g6GOcwZmHY"
+                    data-api-key="AIzaSyC6J441PKh0FU4t1YnGlVyOTrNs8R0DUtk"
+                    data-flat-sheet="Sheet1"
+                    data-tree-sheet="Sheet3"
+                    data-default-mode="tree"
+                    data-allow-switch="true"
+                >
+                    <div class="dir-state">
+                        <p class="mb-0">Initializing folder tree...</p>
                     </div>
                 </div>
             </div>
-        </div>
-        <!-- About End -->
+        </section>
+    </main>
 
-        <!-- Fire directory Start -->
-        <div class="container mt-5" style="background-color: #f9f9f9; border-radius: 10px; padding: 20px;">
-            <h2 class="text-center mb-4">Guwahati Airport File Directory</h2>
-            <div id="folderContainer" class="folder-container mb-3"></div>
-    
-            <div class="mt-4 table-container" id="fileContainer" style="display: none;">
-                <h5>Files:</h5>
-                <table class="table table-bordered">
-                    <thead>
-                        <tr>
-                            <th>File Name</th>
-                            <th>View</th>
-                        </tr>
-                    </thead>
-                    <tbody id="fileList"></tbody>
-                </table>
+    <footer class="site-footer">
+        <div class="container">
+            <div class="row g-4">
+                <div class="col-lg-4">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <span class="brand-icon" aria-hidden="true">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
+                                <path d="M8 13h8M8 17h5"/>
+                            </svg>
+                        </span>
+                        <span class="h4 text-white mb-0">Abhilekh</span>
+                    </div>
+                    <p class="mb-0">Uniting legacy with innovation to drive excellence. Empowering collaboration and knowledge-sharing across Shapoorji Pallonji Design &amp; Build teams.</p>
+                </div>
+                <div class="col-6 col-md-4 col-lg-3">
+                    <h5>Business Segments</h5>
+                    <ul class="footer-links">
+                        <li><a href="aviation.html">Aviation</a></li>
+                        <li><a href="commercial.html">Commercial</a></li>
+                        <li><a href="healthcare.html">Healthcare &amp; Hospitality</a></li>
+                        <li><a href="institutional.html">Institutional</a></li>
+                        <li><a href="Residential.html">Residential</a></li>
+                        <li><a href="sports.html">Sports Facilities</a></li>
+                    </ul>
+                </div>
+                <div class="col-6 col-md-4 col-lg-3">
+                    <h5>Repository</h5>
+                    <ul class="footer-links">
+                        <li><a href="Guwahati Airport.html">Guwahati Airport Docs</a></li>
+                        <li><a href="trial.html">Folder Tree View</a></li>
+                        <li><a href="index.html#about">About Abhilekh</a></li>
+                        <li><a href="index.html#blog">Project Learnings</a></li>
+                    </ul>
+                </div>
+                <div class="col-md-4 col-lg-2">
+                    <h5>Contribute</h5>
+                    <ul class="footer-links">
+                        <li><a href="https://forms.office.com/r/26GnhX8R5u" target="_blank" rel="noopener noreferrer">Suggestions Form <i class="fas fa-external-link-alt fa-xs" aria-hidden="true"></i></a></li>
+                        <li><a href="Inprogress.html">Upcoming Rollouts</a></li>
+                    </ul>
+                </div>
             </div>
-    
-            <button id="collapseButton" class="btn btn-secondary mt-4" style="display: none;">Close Directory</button>
+            <div class="footer-bottom">
+                <div class="row g-2 align-items-center">
+                    <div class="col-md-6 text-center text-md-start">&copy; <span data-current-year>2026</span> <a href="index.html">Abhilekh</a>, Shapoorji Pallonji Private Limited. All rights reserved.</div>
+                    <div class="col-md-6 text-center text-md-end">Designed by <a href="index.html#team">Design &amp; Build GETs &amp; PGMTs</a></div>
+                </div>
+            </div>
         </div>
+    </footer>
 
-<script>
-    const SHEET_ID = '1k3qErbL9zMU0WS3zGCLgEDn-lG5B7lwt8g6GOcwZmHY'; // Replace with your Google Sheet ID
-        const SHEET_NAME = 'Sheet3'; // Replace with your sheet name
-        const API_KEY = 'AIzaSyC6J441PKh0FU4t1YnGlVyOTrNs8R0DUtk'; // Replace with your Google API Key
-        const SHEET_URL = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${SHEET_NAME}?key=${API_KEY}`;
+    <a href="#main-content" class="btn btn-primary btn-lg-square back-to-top" aria-label="Back to top"><i class="fas fa-arrow-up" aria-hidden="true"></i></a>
 
-        let folderData = {};
-        let currentPath = [];
-
-        async function fetchSheetData() {
-            try {
-                const response = await axios.get(SHEET_URL);
-                const rows = response.data.values;
-                processSheetData(rows);
-            } catch (error) {
-                console.error('Error fetching sheet data:', error);
-            }
-        }
-
-        function processSheetData(rows) {
-            const headers = rows[0];
-            const data = rows.slice(1);
-
-            folderData = {};
-            data.forEach(row => {
-                const [type, description, fileName, fileLink] = row;
-                const path = (type + ' > ' + (description || '')).split(' > ').map(part => part.trim());
-
-                let currentLevel = folderData;
-                path.forEach((folder, index) => {
-                    if (!currentLevel[folder]) {
-                        currentLevel[folder] = index === path.length - 1 ? [] : {};
-                    }
-                    currentLevel = currentLevel[folder];
-                });
-
-                if (fileName && fileLink) {
-                    currentLevel.push({ fileName, fileLink });
-                }
-            });
-            renderDropdowns();
-        }
-
-        function renderDropdowns() {
-            const folderContainer = document.getElementById('folderContainer');
-            const fileContainer = document.getElementById('fileContainer');
-            const collapseButton = document.getElementById('collapseButton');
-            folderContainer.innerHTML = '';
-
-            let currentLevel = folderData;
-            currentPath.forEach(folder => {
-                currentLevel = currentLevel[folder];
-            });
-
-            let lastSelectedFolder = ""; // To track the last selected folder name
-
-            currentPath.forEach((folder, index) => {
-                const folderItem = document.createElement('div');
-                folderItem.className = 'folder-item';
-
-                const label = document.createElement('label');
-                label.className = 'folder-label';
-                label.textContent = index === 0 ? 'Select Document Type' : lastSelectedFolder;
-                lastSelectedFolder = folder; // Update the last selected folder
-
-                const dropdown = document.createElement('select');
-                dropdown.className = 'form-select folder-dropdown';
-                dropdown.innerHTML = `<option value="${folder}" selected>${folder}</option>`;
-
-                let parentLevel = folderData;
-                currentPath.slice(0, index).forEach(pathSegment => {
-                    parentLevel = parentLevel[pathSegment];
-                });
-
-                Object.keys(parentLevel).forEach(key => {
-                    if (key !== folder) {
-                        dropdown.innerHTML += `<option value="${key}">${key}</option>`;
-                    }
-                });
-
-                dropdown.addEventListener('change', function () {
-                    if (this.value) {
-                        currentPath = currentPath.slice(0, index).concat(this.value);
-                        renderDropdowns();
-                    }
-                });
-
-                folderItem.appendChild(label);
-                folderItem.appendChild(dropdown);
-                folderContainer.appendChild(folderItem);
-
-                // Scroll slightly up when a new row is added
-                const containerRect = folderContainer.getBoundingClientRect();
-                const itemRect = folderItem.getBoundingClientRect();
-                if (itemRect.bottom > containerRect.bottom) {
-                    folderContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }
-            });
-
-            if (Array.isArray(currentLevel)) {
-                displayFiles(currentLevel);
-            } else {
-                fileContainer.style.display = 'none';
-                collapseButton.style.display = 'none';
-
-                const folderItem = document.createElement('div');
-                folderItem.className = 'folder-item';
-
-                const label = document.createElement('label');
-                label.className = 'folder-label';
-                label.textContent = currentPath.length === 0 ? 'Select Document Type' : currentPath[currentPath.length - 1];
-
-                const dropdown = document.createElement('select');
-                dropdown.className = 'form-select folder-dropdown';
-                dropdown.innerHTML = '<option value="">Select Folder</option>';
-
-                Object.keys(currentLevel).forEach(folder => {
-                    dropdown.innerHTML += `<option value="${folder}">${folder}</option>`;
-                });
-
-                dropdown.addEventListener('change', function () {
-                    if (this.value) {
-                        currentPath.push(this.value);
-                        renderDropdowns();
-                    }
-                });
-
-                folderItem.appendChild(label);
-                folderItem.appendChild(dropdown);
-                folderContainer.appendChild(folderItem);
-            }
-        }
-
-        function displayFiles(files) {
-            const fileContainer = document.getElementById('fileContainer');
-            const fileList = document.getElementById('fileList');
-            const collapseButton = document.getElementById('collapseButton');
-
-            fileContainer.style.display = 'block';
-            collapseButton.style.display = 'block';
-
-            // Scroll the file container into view
-            const isMobile = window.innerWidth <= 768;
-            fileContainer.scrollIntoView({ behavior: 'smooth', block: isMobile ? 'start' : 'center' });
-
-            fileList.innerHTML = '';
-            files.forEach(file => {
-                const row = document.createElement('tr');
-                row.innerHTML = `
-                    <td>${file.fileName}</td>
-                    <td><a href="${file.fileLink}" target="_blank">View</a></td>
-                `;
-                fileList.appendChild(row);
-            });
-
-            collapseButton.addEventListener('click', function () {
-                fileContainer.style.display = 'none';
-                collapseButton.style.display = 'none';
-                folderContainer.innerHTML = '';
-                currentPath = [];
-                renderDropdowns();
-            });
-        }
-
-        fetchSheetData();
-</script>
-
-
-
-        
-        
-        <!-- JavaScript Libraries -->
-        <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.4/jquery.min.js"></script>
-        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0/dist/js/bootstrap.bundle.min.js"></script>
-        <script src="lib/wow/wow.min.js"></script>
-        <script src="lib/easing/easing.min.js"></script>
-        <script src="lib/waypoints/waypoints.min.js"></script>
-        <script src="lib/counterup/counterup.min.js"></script>
-        <script src="lib/lightbox/js/lightbox.min.js"></script>
-        <script src="lib/owlcarousel/owl.carousel.min.js"></script>
-        
-
-        <!-- Template Javascript -->
-        <script src="js/main.js"></script>
-    </body>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="js/main.js"></script>
+    <script src="js/directory.js"></script>
+</body>
 
 </html>

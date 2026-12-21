@@ -1,522 +1,618 @@
 <!DOCTYPE html>
 <html lang="en">
 
-    <head>
-        <meta charset="utf-8">
-        <title>Abhilekh - By D&B</title>
-        <meta content="width=device-width, initial-scale=1.0" name="viewport">
-        <meta content="" name="keywords">
-        <meta content="" name="description">
+<head>
+    <meta charset="utf-8">
+    <title>Abhilekh — Engineering Knowledge & Document Repository | D&amp;B</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Abhilekh is Shapoorji Pallonji Private Limited's centralized Engineering Knowledge and Document Repository for Design &amp; Build projects across Aviation, Commercial, Healthcare, Institutional, Residential, and Sports sectors.">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230072b7'/%3E%3Cpath d='M7 23h18a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-7l-2-3H7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2Z' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
 
-        <!-- Google Web Fonts -->
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet"> 
+    <!-- Google Web Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-        <!-- Icon Font Stylesheet -->
-        <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.15.4/css/all.css"/>
-        <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.4.1/font/bootstrap-icons.css" rel="stylesheet">
+    <!-- Icon Font -->
+    <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.15.4/css/all.css" crossorigin="anonymous" referrerpolicy="no-referrer">
 
-        <!-- Libraries Stylesheet -->
-        <link rel="stylesheet" href="lib/animate/animate.min.css"/>
-        <link href="lib/lightbox/css/lightbox.min.css" rel="stylesheet">
-        <link href="lib/owlcarousel/assets/owl.carousel.min.css" rel="stylesheet">
+    <!-- Bootstrap Grid & Utilities + Abhilekh Design System -->
+    <link href="css/bootstrap.min.css" rel="stylesheet">
+    <link href="css/style.css" rel="stylesheet">
+</head>
 
+<body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
 
-        <!-- Customized Bootstrap Stylesheet -->
-        <link href="css/bootstrap.min.css" rel="stylesheet">
+    <!-- Spinner -->
+    <div id="spinner" class="show bg-white position-fixed w-100 h-100 top-0 start-0 d-flex align-items-center justify-content-center">
+        <div class="spinner-border text-primary" style="width: 2.5rem; height: 2.5rem;" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+    </div>
 
-        <!-- Template Stylesheet -->
-        <link href="css/style.css" rel="stylesheet">
-    </head>
-
-    <body>
-
-        <!-- Spinner Start -->
-      <div id="spinner" class="show bg-white position-fixed translate-middle w-100 vh-100 top-50 start-50 d-flex align-items-center justify-content-center">
-            <div class="spinner-border text-primary" style="width: 3rem; height: 3rem;" role="status">
-                <span class="sr-only">Loading...</span>
-            </div>
-        </div>    
-        <!-- Spinner End -->
-                                
-        <!-- Navbar & Hero Start -->
-        <div class="container-fluid position-relative p-0">
-            <nav class="navbar navbar-expand-lg navbar-light px-4 px-lg-5 py-2 py-lg-0">
-                <a href="" class="navbar-brand p-0">
-                    <h1 class="text-primary"><!--<i class="fa-solid fa-folder me-3"> --></i>ABHILEKH -βeta</h1>
-                 <!--   <h1 class="text-primary">
-                        <img src="img/Designer__11_-removebg-preview.png" alt="Icon" style="width: 24px; height: 24px; vertical-align: middle;">
-                        ABHILEKH
-                    </h1>  -->
-                    <!-- <img src="img/logo.png" alt="Logo"> -->
+    <!-- Header & Navigation -->
+    <header class="site-header">
+        <nav class="navbar navbar-expand-lg px-3 px-lg-5" aria-label="Primary navigation">
+            <div class="container-fluid px-0">
+                <a href="index.html" class="brand-mark text-decoration-none">
+                    <span class="brand-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
+                            <path d="M8 13h8M8 17h5"/>
+                        </svg>
+                    </span>
+                    <span class="brand-text-wrap">
+                        <span class="brand-title">ABHILEKH <span class="brand-beta">Beta</span></span>
+                        <span class="brand-sub">Design &amp; Build · SPCL</span>
+                    </span>
                 </a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse">
-                    <span class="fa fa-bars"></span>
+
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="fas fa-bars" aria-hidden="true"></span>
                 </button>
+
                 <div class="collapse navbar-collapse" id="navbarCollapse">
-                    <div class="navbar-nav ms-auto py-0">
-                        <a href="index.html" class="nav-item nav-link active">Home</a>
+                    <div class="navbar-nav ms-auto align-items-lg-center gap-lg-1 my-3 my-lg-0">
+                        <a href="index.html" class="nav-item nav-link active" aria-current="page">Home</a>
                         <a href="#about" class="nav-item nav-link">About</a>
-                         
-                        <a href="#blog" class="nav-item nav-link">Blogs</a>  
+                        <a href="#blog" class="nav-item nav-link">Learnings</a>
                         <div class="nav-item dropdown">
-                            <a href="#" class="nav-link" data-bs-toggle="dropdown">
-                                <span class="dropdown-toggle">Projects</span>
-                            </a>
-                            <div class="dropdown-menu m-0">
-                                <a href="Inprogress.html" class="dropdown-item">Commercial</a>
-                                <a href="Inprogress.html" class="dropdown-item">Healthcare & Hospitality</a>
-                                <a href="aviation.html" class="dropdown-item">Aviation</a>
-                                <a href="Inprogress.html" class="dropdown-item">Institutional</a>
-                                <a href="Inprogress.html" class="dropdown-item">Residential</a>
-                                <a href="Inprogress.html" class="dropdown-item">Sports</a>
+                            <a href="#" class="nav-link dropdown-toggle" id="projectsDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">Projects</a>
+                            <div class="dropdown-menu dropdown-menu-end" aria-labelledby="projectsDropdown">
+                                <a href="aviation.html" class="dropdown-item">
+                                    <span>Aviation</span>
+                                    <span class="dropdown-dot dropdown-dot--live">Live</span>
+                                </a>
+                                <a href="commercial.html" class="dropdown-item">
+                                    <span>Commercial</span>
+                                    <span class="dropdown-dot dropdown-dot--wip">Soon</span>
+                                </a>
+                                <a href="healthcare.html" class="dropdown-item">
+                                    <span>Healthcare &amp; Hospitality</span>
+                                    <span class="dropdown-dot dropdown-dot--wip">Soon</span>
+                                </a>
+                                <a href="institutional.html" class="dropdown-item">
+                                    <span>Institutional</span>
+                                    <span class="dropdown-dot dropdown-dot--wip">Soon</span>
+                                </a>
+                                <a href="Residential.html" class="dropdown-item">
+                                    <span>Residential</span>
+                                    <span class="dropdown-dot dropdown-dot--wip">Soon</span>
+                                </a>
+                                <a href="sports.html" class="dropdown-item">
+                                    <span>Sports Facilities</span>
+                                    <span class="dropdown-dot dropdown-dot--wip">Soon</span>
+                                </a>
                             </div>
                         </div>
-                        <a href="https://forms.office.com/r/26GnhX8R5u" class="nav-item nav-link">Suggestions</a>
-                  <!--   </div>
-                <a href="Inprogress.html" class="btn btn-primary rounded-pill py-2 px-4 my-3 my-lg-0 flex-shrink-0">Search</a>
-                </div>  -->
-            </nav>
+                        <a href="https://forms.office.com/r/26GnhX8R5u" class="nav-item nav-link" target="_blank" rel="noopener noreferrer">Suggestions</a>
+                    </div>
 
-            <!-- Carousel Start -->
-            <div class="header-carousel owl-carousel">
-                <div class="header-carousel-item">
-                    <img src="img/carousel-1.jpg" class="img-fluid w-100" alt="Image">
-                    <div class="carousel-caption">
+                    <button type="button" class="header-search-btn ms-lg-3" data-open-search aria-label="Search Abhilekh">
+                        <i class="fas fa-search" aria-hidden="true"></i>
+                        <span>Search</span>
+                        <span class="kbd-hint d-none d-xl-inline">Ctrl K</span>
+                    </button>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main id="main-content">
+        <!-- Native Hero Slider (Zero-dependency, instant LCP) -->
+        <section class="hero-section" aria-label="Featured showcase">
+            <div class="ak-hero-slider" data-hero-slider tabindex="0" aria-roledescription="carousel" aria-label="Abhilekh highlights">
+                <div class="ak-hero-slide is-active" aria-hidden="false">
+                    <img src="img/carousel-1.jpg" fetchpriority="high" alt="Shapoorji Pallonji infrastructure and engineering showcase">
+                    <div class="ak-hero-overlay">
                         <div class="container">
-                            <div class="row g-5">
-                                <div class="col-12 animated fadeInUp">
-                                    <div class="text-center">
-                                        
-                                        <h1 class="display-4 text-uppercase text-white mb-4">ABHILEKH - Archiving wisdom, Enabling Progress</h1>
-                                        
-                                        
-                                </div>
+                            <span class="hero-eyebrow"><i class="fas fa-layer-group" aria-hidden="true"></i> Centralized Engineering Knowledge Hub</span>
+                            <h1 class="hero-title">ABHILEKH — Archiving Wisdom, Enabling Progress</h1>
+                            <p class="hero-subtitle">A unified Design &amp; Build repository bringing drawings, technical records, best practices, and project learnings together across Shapoorji Pallonji.</p>
+                            <div class="hero-actions">
+                                <a href="Guwahati Airport.html" class="btn btn-primary btn-lg"><i class="fas fa-folder-open" aria-hidden="true"></i> Browse Live Documents</a>
+                                <a href="#sectors" class="btn btn-outline-light btn-lg">Explore Sectors</a>
                             </div>
                         </div>
                     </div>
                 </div>
-                
-            </div>
-                <div class="header-carousel-item">
-                    <img src="img/carousel-2.png" class="img-fluid w-100" alt="Image">
-                    <div class="carousel-caption">
+                <div class="ak-hero-slide" aria-hidden="true">
+                    <img src="img/carousel-2.png" fetchpriority="low" loading="lazy" alt="Design and Build engineering landmark">
+                    <div class="ak-hero-overlay">
                         <div class="container">
-                            <div class="row g-5">
-                                <div class="col-12 animated fadeInUp">
-                                    <div class="text-center">
-                                        
-                                        <h1 class="display-4 text-uppercase text-white mb-4">ABHILEKH - Archiving wisdom, Enabling Progress</h1>
-                                        
-                                        
-                                </div>
+                            <span class="hero-eyebrow"><i class="fas fa-plane-departure" aria-hidden="true"></i> Aviation Repository Live</span>
+                            <h2 class="hero-title">One Platform for Every Project Legacy</h2>
+                            <p class="hero-subtitle">Quickly locate historical specifications, design narratives, and lessons learned from landmark terminals and facilities.</p>
+                            <div class="hero-actions">
+                                <a href="aviation.html" class="btn btn-primary btn-lg"><i class="fas fa-compass" aria-hidden="true"></i> View Aviation Projects</a>
+                                <a href="#about" class="btn btn-outline-light btn-lg">About Initiative</a>
                             </div>
                         </div>
                     </div>
                 </div>
-                
-            </div>
-            <div class="header-carousel-item">
-                <img src="img/carousel-3.jpg" class="img-fluid w-100" alt="Image">
-                <div class="carousel-caption">
-                    <div class="container">
-                        <div class="row g-5">
-                            <div class="col-12 animated fadeInUp">
-                                <div class="text-center">
-                                    
-                                    <h1 class="display-4 text-uppercase text-white mb-4">ABHILEKH - Archiving wisdom, Enabling Progress</h1>
-                                    
-                                    
+                <div class="ak-hero-slide" aria-hidden="true">
+                    <img src="img/carousel-3.jpg" fetchpriority="low" loading="lazy" alt="Modern architectural engineering campus">
+                    <div class="ak-hero-overlay">
+                        <div class="container">
+                            <span class="hero-eyebrow"><i class="fas fa-building" aria-hidden="true"></i> Cross-Sector Collaboration</span>
+                            <h2 class="hero-title">From Regional Silos to Shared Expertise</h2>
+                            <p class="hero-subtitle">Empowering engineers and project teams to mitigate risks and reuse proven solutions on every new Design &amp; Build bid.</p>
+                            <div class="hero-actions">
+                                <a href="#sectors" class="btn btn-primary btn-lg">View Business Segments</a>
+                                <a href="https://forms.office.com/r/26GnhX8R5u" target="_blank" rel="noopener noreferrer" class="btn btn-outline-light btn-lg">Submit Suggestion</a>
                             </div>
                         </div>
                     </div>
                 </div>
-            </div>
-            
-        </div>
-        <div class="header-carousel-item">
-            <img src="img/carousel-4.jpg" class="img-fluid w-100" alt="Image">
-            <div class="carousel-caption">
-                <div class="container">
-                    <div class="row g-5">
-                        <div class="col-12 animated fadeInUp">
-                            <div class="text-center">
-                                
-                                <h1 class="display-4 text-uppercase text-white mb-4">ABHILEKH - Archiving wisdom, Enabling Progress</h1>
-                                
-                                
+                <div class="ak-hero-slide" aria-hidden="true">
+                    <img src="img/carousel-4.jpg" fetchpriority="low" loading="lazy" alt="Large-scale construction and terminal architecture">
+                    <div class="ak-hero-overlay">
+                        <div class="container">
+                            <span class="hero-eyebrow"><i class="fas fa-book-open" aria-hidden="true"></i> Lessons Learned</span>
+                            <h2 class="hero-title">Engineering Insights That Drive Delivery</h2>
+                            <p class="hero-subtitle">Structured access to project overviews, technical challenges, and innovative solutions captured directly from completed sites.</p>
+                            <div class="hero-actions">
+                                <a href="#blog" class="btn btn-primary btn-lg">Read Project Learnings</a>
+                                <a href="Guwahati Airport.html" class="btn btn-outline-light btn-lg">Guwahati Directory</a>
+                            </div>
                         </div>
                     </div>
                 </div>
+                <div class="ak-hero-slide" aria-hidden="true">
+                    <img src="img/carousel-5.jpg" fetchpriority="low" loading="lazy" alt="Completed infrastructure skyline project">
+                    <div class="ak-hero-overlay">
+                        <div class="container">
+                            <span class="hero-eyebrow"><i class="fas fa-shield-alt" aria-hidden="true"></i> Continuous Improvement</span>
+                            <h2 class="hero-title">Building a Smarter Future Together</h2>
+                            <p class="hero-subtitle">Explore six core business segments as teams onboard new drawings, case studies, and reference libraries into Abhilekh.</p>
+                            <div class="hero-actions">
+                                <a href="#sectors" class="btn btn-primary btn-lg">Explore All Sectors</a>
+                                <button type="button" class="btn btn-outline-light btn-lg" data-open-search><i class="fas fa-search" aria-hidden="true"></i> Quick Search</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="ak-slider-nav">
+                    <button type="button" class="ak-slider-btn" data-slider-prev aria-label="Previous slide"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
+                    <button type="button" class="ak-slider-btn" data-slider-next aria-label="Next slide"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+                </div>
+
+                <div class="ak-slider-dots" role="tablist" aria-label="Slide selector">
+                    <button type="button" class="ak-slider-dot is-active" aria-label="Go to slide 1" aria-current="true"></button>
+                    <button type="button" class="ak-slider-dot" aria-label="Go to slide 2" aria-current="false"></button>
+                    <button type="button" class="ak-slider-dot" aria-label="Go to slide 3" aria-current="false"></button>
+                    <button type="button" class="ak-slider-dot" aria-label="Go to slide 4" aria-current="false"></button>
+                    <button type="button" class="ak-slider-dot" aria-label="Go to slide 5" aria-current="false"></button>
+                </div>
             </div>
-        </div>
-        
-    </div>
-    <div class="header-carousel-item">
-        <img src="img/carousel-5.jpg" class="img-fluid w-100" alt="Image">
-        <div class="carousel-caption">
+        </section>
+
+        <!-- Repository Stats Strip (Strictly Factual Counts) -->
+        <section class="stats-strip" aria-label="Repository overview metrics">
             <div class="container">
-                <div class="row g-5">
-                    <div class="col-12 animated fadeInUp">
-                        <div class="text-center">
-                            
-                            <h1 class="display-4 text-uppercase text-white mb-4">ABHILEKH - Archiving wisdom, Enabling Progress</h1>
-                            
-                            
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-</div>
-            <!-- Carousel End -->
-        </div>  
-           
-            <!-- Carousel End -->
-        </div>
-        <!-- Navbar & Hero End -->
-
-
-        <!-- Abvout Start -->
-        <div id="about" class="container-fluid about py-5">
-            <div class="container py-5">
-                <div class="row g-5 align-items-center">
-                    <div class="col-xl-7 wow fadeInLeft" data-wow-delay="0.2s">
+                <div class="stats-card">
+                    <div class="stat-item">
+                        <span class="stat-icon" aria-hidden="true"><i class="fas fa-th-large"></i></span>
                         <div>
-                            <h4 class="text-primary">About Us</h4>
-                            <h4 class="mb-4" style="font-size: 34px;">Abhilekh- A Design & Build Initiative</h4>
-                            <p class="mb-4" style="text-align: justify;">
-                                Welcome to Abhilekh—the centralized repository of Shapoorji Pallonji Private Limited's rich legacy of projects. Designed to bring together scattered project files under one unified platform, Abhilekh serves as a treasure trove of knowledge, innovation, and experience, encompassing the diverse fields of Aviation, Healthcare, Industrial, Residential, Water, Commercial, Hospitality, Institutions, and Sports Arenas.<br><br>
-                                
-                                This initiative is a step towards fostering collaboration, efficiency, and continuous improvement. By offering easy access to comprehensive project overviews, Abhilekh enables engineers and teams to learn from the best practices, innovative solutions, and lessons gained from completed projects. It acts as a guide to navigate challenges, mitigate risks, and implement successful strategies in future endeavors.<br><br>
-                                
-                                Previously, project data was dispersed across regional offices and sites, creating barriers to knowledge sharing. With Abhilekh, all employees can seamlessly access essential project-related information, ensuring that our collective expertise drives every new project forward.<br><br>
-                                
-                                <strong>Join us in leveraging the power of our shared history to build a stronger, smarter future with Abhilekh.</strong>
-                            </p>
+                            <div class="stat-value">6</div>
+                            <div class="stat-label">Business Segments</div>
                         </div>
                     </div>
-                    <div class="col-xl-5 wow fadeInRight" data-wow-delay="0.2s">
-                        <div class="bg-primary rounded position-relative overflow-hidden">
-                            <img src="img/about-1.jpg" class="img-fluid rounded w-100 first-image" alt="" style="height: 300px; object-fit: cover;">
-
+                    <div class="stat-item">
+                        <span class="stat-icon" aria-hidden="true"><i class="fas fa-plane"></i></span>
+                        <div>
+                            <div class="stat-value">3</div>
+                            <div class="stat-label">Aviation Projects Listed</div>
+                        </div>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-icon" aria-hidden="true"><i class="fas fa-database"></i></span>
+                        <div>
+                            <div class="stat-value">Live</div>
+                            <div class="stat-label">LGBI Document Index</div>
+                        </div>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-icon" aria-hidden="true"><i class="fas fa-users"></i></span>
+                        <div>
+                            <div class="stat-value">D&amp;B</div>
+                            <div class="stat-label">Unified Knowledge Hub</div>
                         </div>
                     </div>
                 </div>
             </div>
-        </div>
-        <!-- About End -->
+        </section>
 
-        <!-- Services Start -->
-        <div class="container-fluid service pb-5">
-            <div class="container pb-5">
-                <div class="text-center mx-auto pb-5 wow fadeInUp" data-wow-delay="0.2s" style="max-width: 800px;">
-                    <h4 class="text-primary">Our Services</h4>
-                    <h1 class="display-5 mb-4">Our Business Segments</h1>
-            
+        <!-- About Section -->
+        <section id="about" class="section-block">
+            <div class="container">
+                <div class="row g-5 align-items-center reveal-on-scroll">
+                    <div class="col-lg-7">
+                        <span class="section-eyebrow"><i class="fas fa-info-circle" aria-hidden="true"></i> About Us</span>
+                        <h2 class="section-title">Abhilekh — A Design &amp; Build Initiative</h2>
+                        <p>
+                            Welcome to Abhilekh — the centralized repository of Shapoorji Pallonji Private Limited's rich legacy of projects. Designed to bring together scattered project files under one unified platform, Abhilekh serves as a treasure trove of knowledge, innovation, and experience, encompassing the diverse fields of Aviation, Healthcare, Industrial, Residential, Water, Commercial, Hospitality, Institutions, and Sports Arenas.
+                        </p>
+                        <p>
+                            This initiative is a step towards fostering collaboration, efficiency, and continuous improvement. By offering easy access to comprehensive project overviews, Abhilekh enables engineers and teams to learn from the best practices, innovative solutions, and lessons gained from completed projects. It acts as a guide to navigate challenges, mitigate risks, and implement successful strategies in future endeavors.
+                        </p>
+                        <p class="mb-2">
+                            Previously, project data was dispersed across regional offices and sites, creating barriers to knowledge sharing. With Abhilekh, all employees can seamlessly access essential project-related information, ensuring that our collective expertise drives every new project forward.
+                        </p>
+                        <p class="fw-semibold text-dark mb-0">
+                            Join us in leveraging the power of our shared history to build a stronger, smarter future with Abhilekh.
+                        </p>
+
+                        <div class="about-highlights">
+                            <div class="about-highlight"><i class="fas fa-check-circle" aria-hidden="true"></i><span>Centralized cross-regional project records</span></div>
+                            <div class="about-highlight"><i class="fas fa-check-circle" aria-hidden="true"></i><span>Structured Category &amp; Folder Tree browsing</span></div>
+                            <div class="about-highlight"><i class="fas fa-check-circle" aria-hidden="true"></i><span>Best practices &amp; risk-mitigation insights</span></div>
+                            <div class="about-highlight"><i class="fas fa-check-circle" aria-hidden="true"></i><span>Direct feedback loop for repository growth</span></div>
+                        </div>
+                    </div>
+                    <div class="col-lg-5">
+                        <div class="about-media">
+                            <img src="img/about-1.jpg" loading="lazy" alt="Engineers collaborating on Design and Build project documentation">
+                        </div>
+                    </div>
                 </div>
+            </div>
+        </section>
+
+        <!-- Business Segments / Sector-wise Project Directory -->
+        <section id="sectors" class="section-block section-block--surface">
+            <div class="container">
+                <div class="d-flex flex-column flex-lg-row align-items-lg-end justify-content-between gap-3 mb-4">
+                    <div>
+                        <span class="section-eyebrow"><i class="fas fa-sitemap" aria-hidden="true"></i> Project Directory</span>
+                        <h2 class="section-title mb-1">Our Business Segments</h2>
+                        <p class="section-lead mb-0">Browse sector-wise project archives and technical document repositories.</p>
+                    </div>
+                    <div class="d-flex flex-column align-items-lg-end gap-2">
+                        <div class="filter-pills" role="group" aria-label="Filter business segments" data-sector-filters>
+                            <button type="button" class="filter-pill is-active" data-filter="all" aria-pressed="true">All (6)</button>
+                            <button type="button" class="filter-pill" data-filter="live" aria-pressed="false">Live (1)</button>
+                            <button type="button" class="filter-pill" data-filter="wip" aria-pressed="false">Onboarding (5)</button>
+                        </div>
+                        <span class="small text-muted" data-sector-count aria-live="polite">Showing 6 of 6 business segments</span>
+                    </div>
+                </div>
+
                 <div class="row g-4">
-                    <div class="col-md-6 col-lg-4 wow fadeInUp" data-wow-delay="0.2s">
-                        <div class="service-item">
-                            <div class="service-img">
-                                <img src="img/Commercial.jpg" class="img-fluid rounded-top w-100" alt="Image">
+                    <!-- Aviation (Live) -->
+                    <div class="col-md-6 col-lg-4 reveal-on-scroll" data-sector-status="live">
+                        <article class="ak-card">
+                            <div class="ak-card-media">
+                                <img src="img/Aviation.jpg" loading="lazy" alt="Modern airport terminal architecture">
+                                <span class="status-pill status-pill--live ak-card-badge">Live · 3 Projects</span>
                             </div>
-                            <div class="rounded-bottom p-4">
-                                <span class="h4 d-inline-block mb-4">Commercial</span>
-                                <p class="mb-4">Sustainable spaces, Innovative designs for offices, IT parks, and campuses boost productivity & reshape urban landscapes for modern businesses.
-                                </p>
-                                <a class="btn btn-primary rounded-pill py-2 px-4" href="Inprogress.html">Know More</a>
+                            <div class="ak-card-body">
+                                <h3 class="ak-card-title">Aviation</h3>
+                                <p class="ak-card-text">We build futuristic airports, enhancing passenger flow, safety, and sustainability. These redefine air travel, boosting global trade and tourism.</p>
+                                <div class="ak-card-foot">
+                                    <span class="small text-muted fw-medium">LGBI Repository Active</span>
+                                    <a class="btn btn-primary btn-sm" href="aviation.html">Open Sector <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                                </div>
                             </div>
-                        </div>
+                        </article>
                     </div>
-                    <div class="col-md-6 col-lg-4 wow fadeInUp" data-wow-delay="0.4s">
-                        <div class="service-item">
-                            <div class="service-img">
-                                <img src="img/Healthcare.jpg" class="img-fluid rounded-top w-100" alt="Image">
+
+                    <!-- Commercial -->
+                    <div class="col-md-6 col-lg-4 reveal-on-scroll" data-sector-status="wip">
+                        <article class="ak-card">
+                            <div class="ak-card-media">
+                                <img src="img/Commercial.jpg" loading="lazy" alt="Commercial office towers and IT park">
+                                <span class="status-pill status-pill--wip ak-card-badge">Onboarding</span>
                             </div>
-                            <div class="rounded-bottom p-4">
-                                <span class="h4 d-inline-block mb-4">Healthcare & Hospitality</span>
-                                <p class="mb-4">Building hospitals & hotels with aesthetic appeal, prioritizing patient care & guest experiences, while ensuring operational efficiency and international standards.                     </p>
-                                <a class="btn btn-primary rounded-pill py-2 px-4" href="Inprogress.html">Know More</a>
+                            <div class="ak-card-body">
+                                <h3 class="ak-card-title">Commercial</h3>
+                                <p class="ak-card-text">Sustainable spaces and innovative designs for offices, IT parks, and campuses that boost productivity and reshape urban landscapes for modern businesses.</p>
+                                <div class="ak-card-foot">
+                                    <span class="small text-muted fw-medium">Directory Preparing</span>
+                                    <a class="btn btn-soft btn-sm" href="commercial.html">View Status <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                                </div>
                             </div>
-                        </div>
+                        </article>
                     </div>
-                    <div class="col-md-6 col-lg-4 wow fadeInUp" data-wow-delay="0.6s">
-                        <div class="service-item">
-                            <div class="service-img">
-                                <img src="img/Aviation.jpg" class="img-fluid rounded-top w-100" alt="Image">
+
+                    <!-- Healthcare & Hospitality -->
+                    <div class="col-md-6 col-lg-4 reveal-on-scroll" data-sector-status="wip">
+                        <article class="ak-card">
+                            <div class="ak-card-media">
+                                <img src="img/Healthcare.jpg" loading="lazy" alt="Healthcare hospital and hospitality building">
+                                <span class="status-pill status-pill--wip ak-card-badge">Onboarding</span>
                             </div>
-                            <div class="rounded-bottom p-4">
-                                <span class="h4 d-inline-block mb-4">Aviation</span>
-                                <p class="mb-4">We builds futuristic airports, enhancing passenger flow, safety, and sustainability. These redefine air travel, boosting global trade and tourism.
-                                </p>
-                                <a class="btn btn-primary rounded-pill py-2 px-4" href="aviation.html">Know More</a>
+                            <div class="ak-card-body">
+                                <h3 class="ak-card-title">Healthcare &amp; Hospitality</h3>
+                                <p class="ak-card-text">Building hospitals and hotels with aesthetic appeal, prioritizing patient care and guest experiences, while ensuring operational efficiency and international standards.</p>
+                                <div class="ak-card-foot">
+                                    <span class="small text-muted fw-medium">Directory Preparing</span>
+                                    <a class="btn btn-soft btn-sm" href="healthcare.html">View Status <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                                </div>
                             </div>
-                        </div>
+                        </article>
                     </div>
-                    <div class="col-md-6 col-lg-4 wow fadeInUp" data-wow-delay="0.2s">
-                        <div class="service-item">
-                            <div class="service-img">
-                                <img src="img/Institutional.jpg" class="img-fluid rounded-top w-100" alt="Image">
+
+                    <!-- Institutional -->
+                    <div class="col-md-6 col-lg-4 reveal-on-scroll" data-sector-status="wip">
+                        <article class="ak-card">
+                            <div class="ak-card-media">
+                                <img src="img/Institutional.jpg" loading="lazy" alt="Institutional university and research campus">
+                                <span class="status-pill status-pill--wip ak-card-badge">Onboarding</span>
                             </div>
-                            <div class="rounded-bottom p-4">
-                                <span class="h4 d-inline-block mb-4">Institutional</span>
-                                <p class="mb-4">Eco-friendly designs foster education, innovation, and growth in research facilities and institutions.
-                                </p>
-                                <a class="btn btn-primary rounded-pill py-2 px-4" href="Inprogress.html">Know More</a>
+                            <div class="ak-card-body">
+                                <h3 class="ak-card-title">Institutional</h3>
+                                <p class="ak-card-text">Eco-friendly designs foster education, innovation, and growth in research facilities and institutions.</p>
+                                <div class="ak-card-foot">
+                                    <span class="small text-muted fw-medium">Directory Preparing</span>
+                                    <a class="btn btn-soft btn-sm" href="institutional.html">View Status <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                                </div>
                             </div>
-                        </div>
+                        </article>
                     </div>
-                    <div class="col-md-6 col-lg-4 wow fadeInUp" data-wow-delay="0.4s">
-                        <div class="service-item">
-                            <div class="service-img">
-                                <img src="img/Residential.jpg" class="img-fluid rounded-top w-100" alt="Image">
+
+                    <!-- Residential -->
+                    <div class="col-md-6 col-lg-4 reveal-on-scroll" data-sector-status="wip">
+                        <article class="ak-card">
+                            <div class="ak-card-media">
+                                <img src="img/Residential.jpg" loading="lazy" alt="Residential housing towers and community">
+                                <span class="status-pill status-pill--wip ak-card-badge">Onboarding</span>
                             </div>
-                            <div class="rounded-bottom p-4">
-                                <span class="h4 d-inline-block mb-4">Residential</span>
-                                <p class="mb-4">Diverse living spaces, Luxury to affordable, integrating modern amenities, and community focus.
-                                </p>
-                                <a class="btn btn-primary rounded-pill py-2 px-4" href="Inprogress.html">Know More</a>
+                            <div class="ak-card-body">
+                                <h3 class="ak-card-title">Residential</h3>
+                                <p class="ak-card-text">Diverse living spaces from luxury to affordable, integrating modern amenities and community focus.</p>
+                                <div class="ak-card-foot">
+                                    <span class="small text-muted fw-medium">Directory Preparing</span>
+                                    <a class="btn btn-soft btn-sm" href="Residential.html">View Status <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                                </div>
                             </div>
-                        </div>
+                        </article>
                     </div>
-                    <div class="col-md-6 col-lg-4 wow fadeInUp" data-wow-delay="0.6s">
-                        <div class="service-item">
-                            <div class="service-img">
-                                <img src="img/Sports Facilities.jpg" class="img-fluid rounded-top w-100" alt="Image">
+
+                    <!-- Sports Facilities -->
+                    <div class="col-md-6 col-lg-4 reveal-on-scroll" data-sector-status="wip">
+                        <article class="ak-card">
+                            <div class="ak-card-media">
+                                <img src="img/Sports Facilities.jpg" loading="lazy" alt="Modern sports stadium and arena facility">
+                                <span class="status-pill status-pill--wip ak-card-badge">Onboarding</span>
                             </div>
-                            <div class="rounded-bottom p-4">
-                                <span class="h4 d-inline-block mb-4">Sports Facilities</span>
-                                <p class="mb-4">World-class sports infrastructure: Stadiums and arenas meeting global standards for athletes and events. 
-                                </p>
-                                <a class="btn btn-primary rounded-pill py-2 px-4" href="Inprogress.html">Know More</a>
+                            <div class="ak-card-body">
+                                <h3 class="ak-card-title">Sports Facilities</h3>
+                                <p class="ak-card-text">World-class sports infrastructure: stadiums and arenas meeting global standards for athletes and events.</p>
+                                <div class="ak-card-foot">
+                                    <span class="small text-muted fw-medium">Directory Preparing</span>
+                                    <a class="btn btn-soft btn-sm" href="sports.html">View Status <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                                </div>
                             </div>
-                        </div>
+                        </article>
                     </div>
                 </div>
             </div>
-        </div>
-        <!-- Services End -->
+        </section>
 
-        <!-- Blog Start -->
-        <div id="blog" class="container-fluid blog pb-5">
-            <div class="container pb-5">
-                <div class="text-center mx-auto pb-5 wow fadeInUp" data-wow-delay="0.2s" style="max-width: 800px;">
-                    <h4 class="text-primary">Our Blog & Updates</h4>
-                    <h1 class="display-5 mb-4">Learnings From the Projects</h1>
-                    <p class="mb-0">In this section, you’ll find key insights and lessons from various projects, highlighting challenges, solutions, and best practices. These posts offer practical knowledge to improve future project outcomes and foster team growth.
+        <!-- Learnings & Best Practices -->
+        <section id="blog" class="section-block">
+            <div class="container">
+                <div class="text-center mx-auto mb-5" style="max-width: 720px;">
+                    <span class="section-eyebrow"><i class="fas fa-lightbulb" aria-hidden="true"></i> Best Practices &amp; Updates</span>
+                    <h2 class="section-title">Learnings From the Projects</h2>
+                    <p class="section-lead mx-auto mb-0">
+                        In this section, you'll find key insights and lessons from various projects, highlighting challenges, solutions, and best practices. These posts offer practical knowledge to improve future project outcomes and foster team growth.
                     </p>
                 </div>
-                <div class="owl-carousel blog-carousel wow fadeInUp" data-wow-delay="0.2s">
-                    <div class="blog-item p-4">
-                        <div class="blog-img mb-4">
-                            <img src="img/service-1.jpg" class="img-fluid w-100 rounded" alt="">
-                          <!--   <div class="blog-title">
-                                <a href="#" class="btn">Specific Topic</a>
-                            </div> -->
-                        </div>
-                        <a href="#" class="h4 d-inline-block mb-3">Project Name</a>
-                        <p class="mb-4">The blog section is a valuable resource for visitors. It provides a steady stream of informative content, including expert advice, industry news, and exclusive tips.
-                        </p>
-                        <div class="d-flex align-items-center">
-                            <img src="img/person2.png" class="img-fluid rounded-circle" style="width: 60px; height: 60px;" alt="">
-                            <div class="ms-3">
-                                <h5>Author</h5>
-                                <p class="mb-0">November 29, 2024</p>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="blog-item p-4">
-                        <div class="blog-img mb-4">
-                            <img src="img/service-2.jpg" class="img-fluid w-100 rounded" alt="">
-                           <!--   <div class="blog-title">
-                                <a href="#" class="btn">Specific Topic</a>
-                            </div> -->
-                        </div>
-                        <a href="#" class="h4 d-inline-block mb-3">Project Name</a>
-                        <p class="mb-4">The blog section is a valuable resource for visitors. It provides a steady stream of informative content, including expert advice, industry news, and exclusive tips.
-                        </p>
-                        <div class="d-flex align-items-center">
-                            <img src="img/person2.png" class="img-fluid rounded-circle" style="width: 60px; height: 60px;" alt="">
-                            <div class="ms-3">
-                                <h5>Author</h5>
-                                <p class="mb-0">November 29, 2024</p>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="blog-item p-4">
-                        <div class="blog-img mb-4">
-                            <img src="img/service-3.jpg" class="img-fluid w-100 rounded" alt="">
-                            <!--   <div class="blog-title">
-                                <a href="#" class="btn">Specific Topic</a>
-                            </div> -->
-                        </div>
-                        <a href="#" class="h4 d-inline-block mb-3">Project Name</a>
-                        <p class="mb-4">The blog section is a valuable resource for visitors. It provides a steady stream of informative content, including expert advice, industry news, and exclusive tips.
-                        </p>
-                        <div class="d-flex align-items-center">
-                            <img src="img/person2.png" class="img-fluid rounded-circle" style="width: 60px; height: 60px;" alt="">
-                            <div class="ms-3">
-                                <h5>Author</h5>
-                                <p class="mb-0">November 29, 2024</p>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="blog-item p-4">
-                        <div class="blog-img mb-4">
-                            <img src="img/service-4.jpg" class="img-fluid w-100 rounded" alt="">
-                            <!--   <div class="blog-title">
-                                <a href="#" class="btn">Specific Topic</a>
-                            </div> -->
-                        </div>
-                        <a href="#" class="h4 d-inline-block mb-3">Project Name</a>
-                        <p class="mb-4">The blog section is a valuable resource for visitors. It provides a steady stream of informative content, including expert advice, industry news, and exclusive tips.
-                        </p>
-                        <div class="d-flex align-items-center">
-                            <img src="img/person2.png" class="img-fluid rounded-circle" style="width: 60px; height: 60px;" alt="">
-                            <div class="ms-3">
-                                <h5>Author</h5>
-                                <p class="mb-0">November 29, 2024</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <!-- Blog End -->
 
-        <!-- Team Start -->
-        <div class="container-fluid team pb-5">
-            <div class="container pb-5">
-                <div class="text-center mx-auto pb-5 wow fadeInUp" data-wow-delay="0.2s" style="max-width: 800px;">
-                    <h4 class="text-primary">Our Team</h4>
-                    <h1 class="display-5 mb-4">The Force Behind the Vision</h1>
-                </div>
-                <div class="row g-4">
-                    <div class="col-md-6 col-lg-6 col-xl-3 wow fadeInUp" data-wow-delay="0.2s">
-                        <div class="team-item">
-                            <div class="team-img">
-                                <img src="img/Person.png" class="img-fluid" alt="">
+                <div class="row g-4 reveal-on-scroll">
+                    <div class="col-md-6 col-xl-3">
+                        <article class="learning-card w-100">
+                            <div class="learning-card-media">
+                                <img src="img/service-1.jpg" loading="lazy" alt="Project case study preview 1">
                             </div>
-                            <div class="team-title">
-                                <h4 class="mb-0">Person 1</h4>
-                                <p class="mb-0">Profession</p>
+                            <div class="learning-card-body">
+                                <span class="status-pill status-pill--info align-self-start mb-2">Case Study Slot</span>
+                                <h3 class="h5 mb-2">Project Name</h3>
+                                <p class="small text-body mb-3">The blog section is a valuable resource for visitors. It provides a steady stream of informative content, including expert advice, industry news, and exclusive tips.</p>
+                                <div class="learning-author">
+                                    <img src="img/person2.png" loading="lazy" alt="Author avatar">
+                                    <div>
+                                        <div class="fw-semibold text-dark small">Author</div>
+                                        <div class="text-muted" style="font-size: 0.78rem;">November 29, 2024</div>
+                                    </div>
+                                </div>
                             </div>
-                           
-                        </div>
+                        </article>
                     </div>
-                    <div class="col-md-6 col-lg-6 col-xl-3 wow fadeInUp" data-wow-delay="0.4s">
-                        <div class="team-item">
-                            <div class="team-img">
-                                <img src="img/Person.png" class="img-fluid" alt="">
-                            </div>
-                            <div class="team-title">
-                                <h4 class="mb-0">Person 2</h4>
-                                <p class="mb-0">Profession</p>
-                            </div>
-                            
-                        </div>
-                    </div>
-                    <div class="col-md-6 col-lg-6 col-xl-3 wow fadeInUp" data-wow-delay="0.6s">
-                        <div class="team-item">
-                            <div class="team-img">
-                                <img src="img/Person.png" class="img-fluid" alt="">
-                            </div>
-                            <div class="team-title">
-                                <h4 class="mb-0">Person 3</h4>
-                                <p class="mb-0">Profession</p>
-                            </div>
-                           
-                        </div>
-                    </div>
-                    <div class="col-md-6 col-lg-6 col-xl-3 wow fadeInUp" data-wow-delay="0.8s">
-                        <div class="team-item">
-                            <div class="team-img">
-                                <img src="img/Person.png" class="img-fluid" alt="">
-                            </div>
-                            <div class="team-title">
-                                <h4 class="mb-0">Person 4</h4>
-                                <p class="mb-0">Profession</p>
-                            </div>
-                           
-                        </div>
-                    </div>
-                </div>
-                <!-- Group Photo Section (Placed Below Team Members) -->
-        <div class="text-center mb-5">
-            <div class="group-photo-wrapper">
-                <img src="img/Team.jpg" class="img-fluid group-photo" alt="Our Team">
-            </div>
-        </div>
-    </div>
-</div>
-            </div>
-            
-        </div>
-        <!-- Team End -->
 
+                    <div class="col-md-6 col-xl-3">
+                        <article class="learning-card w-100">
+                            <div class="learning-card-media">
+                                <img src="img/service-2.jpg" loading="lazy" alt="Project case study preview 2">
+                            </div>
+                            <div class="learning-card-body">
+                                <span class="status-pill status-pill--info align-self-start mb-2">Case Study Slot</span>
+                                <h3 class="h5 mb-2">Project Name</h3>
+                                <p class="small text-body mb-3">The blog section is a valuable resource for visitors. It provides a steady stream of informative content, including expert advice, industry news, and exclusive tips.</p>
+                                <div class="learning-author">
+                                    <img src="img/person2.png" loading="lazy" alt="Author avatar">
+                                    <div>
+                                        <div class="fw-semibold text-dark small">Author</div>
+                                        <div class="text-muted" style="font-size: 0.78rem;">November 29, 2024</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
 
-        <!-- Footer Start -->
-        <div class="container-fluid footer py-5 wow fadeIn" data-wow-delay="0.2s">
-            <div class="container py-5 border-start-0 border-end-0" style="border: 1px solid; border-color: rgb(255, 255, 255, 0.08);">
-                <div class="row g-5">
-                    <div class="col-md-6 col-lg-6 col-xl-4">
-                        <div class="footer-item">
-                            <a href="index.html" class="p-0">
-                                <h4 class="text-white"><i class="fas fa-file me-3"></i>
-                                </i>Abhilekh</h4>
-                                <!-- <img src="img/logo.png" alt="Logo"> -->
-                            </a>
-                            <p class="mb-4">Abhilekh: Uniting legacy with innovation to drive excellence. Empowering collaboration and knowledge-sharing for a smarter future.</p>
-                            
-                        </div>
+                    <div class="col-md-6 col-xl-3">
+                        <article class="learning-card w-100">
+                            <div class="learning-card-media">
+                                <img src="img/service-3.jpg" loading="lazy" alt="Project case study preview 3">
+                            </div>
+                            <div class="learning-card-body">
+                                <span class="status-pill status-pill--info align-self-start mb-2">Case Study Slot</span>
+                                <h3 class="h5 mb-2">Project Name</h3>
+                                <p class="small text-body mb-3">The blog section is a valuable resource for visitors. It provides a steady stream of informative content, including expert advice, industry news, and exclusive tips.</p>
+                                <div class="learning-author">
+                                    <img src="img/person2.png" loading="lazy" alt="Author avatar">
+                                    <div>
+                                        <div class="fw-semibold text-dark small">Author</div>
+                                        <div class="text-muted" style="font-size: 0.78rem;">November 29, 2024</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </article>
                     </div>
-                    
-                    <div class="col-md-6 col-lg-6 col-xl-3">
-                       
+
+                    <div class="col-md-6 col-xl-3">
+                        <article class="learning-card w-100">
+                            <div class="learning-card-media">
+                                <img src="img/service-4.jpg" loading="lazy" alt="Project case study preview 4">
+                            </div>
+                            <div class="learning-card-body">
+                                <span class="status-pill status-pill--info align-self-start mb-2">Case Study Slot</span>
+                                <h3 class="h5 mb-2">Project Name</h3>
+                                <p class="small text-body mb-3">The blog section is a valuable resource for visitors. It provides a steady stream of informative content, including expert advice, industry news, and exclusive tips.</p>
+                                <div class="learning-author">
+                                    <img src="img/person2.png" loading="lazy" alt="Author avatar">
+                                    <div>
+                                        <div class="fw-semibold text-dark small">Author</div>
+                                        <div class="text-muted" style="font-size: 0.78rem;">November 29, 2024</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </article>
                     </div>
-                    
                 </div>
             </div>
-        </div>
-        <!-- Footer End -->
-        
-        <!-- Copyright Start -->
-        <div class="container-fluid copyright py-4">
+        </section>
+
+        <!-- Team Section -->
+        <section id="team" class="section-block section-block--surface">
             <div class="container">
-                <div class="row g-4 align-items-center">
-                    <div class="col-md-6 text-center text-md-start mb-md-0">
-                        <span class="text-body"><a href="#" class="border-bottom text-white"><i class="fas fa-copyright text-light me-2"></i>Abhilekh</a>, All right reserved.</span>
+                <div class="text-center mx-auto mb-5" style="max-width: 720px;">
+                    <span class="section-eyebrow"><i class="fas fa-users" aria-hidden="true"></i> Our Team</span>
+                    <h2 class="section-title">The Force Behind the Vision</h2>
+                    <p class="section-lead mx-auto mb-0">Built and curated by the Design &amp; Build GETs &amp; PGMTs team at Shapoorji Pallonji Private Limited.</p>
+                </div>
+
+                <div class="row g-4 reveal-on-scroll">
+                    <div class="col-6 col-lg-3">
+                        <div class="team-card">
+                            <div class="team-avatar">
+                                <img src="img/Person.png" loading="lazy" alt="Team member portrait placeholder">
+                            </div>
+                            <h3 class="h5 mb-1">Person 1</h3>
+                            <p class="small text-muted mb-0">Profession</p>
+                        </div>
                     </div>
-                    <div class="col-md-6 text-center text-md-end text-body">
-                      
-                        Designed By <a class="border-bottom text-white" href="#">Design & Build  GETs & PGMTs</a> 
+                    <div class="col-6 col-lg-3">
+                        <div class="team-card">
+                            <div class="team-avatar">
+                                <img src="img/Person.png" loading="lazy" alt="Team member portrait placeholder">
+                            </div>
+                            <h3 class="h5 mb-1">Person 2</h3>
+                            <p class="small text-muted mb-0">Profession</p>
+                        </div>
+                    </div>
+                    <div class="col-6 col-lg-3">
+                        <div class="team-card">
+                            <div class="team-avatar">
+                                <img src="img/Person.png" loading="lazy" alt="Team member portrait placeholder">
+                            </div>
+                            <h3 class="h5 mb-1">Person 3</h3>
+                            <p class="small text-muted mb-0">Profession</p>
+                        </div>
+                    </div>
+                    <div class="col-6 col-lg-3">
+                        <div class="team-card">
+                            <div class="team-avatar">
+                                <img src="img/Person.png" loading="lazy" alt="Team member portrait placeholder">
+                            </div>
+                            <h3 class="h5 mb-1">Person 4</h3>
+                            <p class="small text-muted mb-0">Profession</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="group-photo-card reveal-on-scroll">
+                    <img src="img/Team.jpg" loading="lazy" alt="Design and Build team group photograph">
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Enterprise Footer -->
+    <footer class="site-footer">
+        <div class="container">
+            <div class="row g-4">
+                <div class="col-lg-4">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <span class="brand-icon" aria-hidden="true">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
+                                <path d="M8 13h8M8 17h5"/>
+                            </svg>
+                        </span>
+                        <span class="h4 text-white mb-0">Abhilekh</span>
+                    </div>
+                    <p class="mb-0">Uniting legacy with innovation to drive excellence. Empowering collaboration and knowledge-sharing across Shapoorji Pallonji Design &amp; Build teams.</p>
+                </div>
+
+                <div class="col-6 col-md-4 col-lg-3">
+                    <h5>Business Segments</h5>
+                    <ul class="footer-links">
+                        <li><a href="aviation.html">Aviation</a></li>
+                        <li><a href="commercial.html">Commercial</a></li>
+                        <li><a href="healthcare.html">Healthcare &amp; Hospitality</a></li>
+                        <li><a href="institutional.html">Institutional</a></li>
+                        <li><a href="Residential.html">Residential</a></li>
+                        <li><a href="sports.html">Sports Facilities</a></li>
+                    </ul>
+                </div>
+
+                <div class="col-6 col-md-4 col-lg-3">
+                    <h5>Repository</h5>
+                    <ul class="footer-links">
+                        <li><a href="Guwahati Airport.html">Guwahati Airport Docs</a></li>
+                        <li><a href="trial.html">Folder Tree View</a></li>
+                        <li><a href="#about">About Abhilekh</a></li>
+                        <li><a href="#blog">Project Learnings</a></li>
+                        <li><a href="#team">Our Team</a></li>
+                    </ul>
+                </div>
+
+                <div class="col-md-4 col-lg-2">
+                    <h5>Contribute</h5>
+                    <ul class="footer-links">
+                        <li><a href="https://forms.office.com/r/26GnhX8R5u" target="_blank" rel="noopener noreferrer">Suggestions Form <i class="fas fa-external-link-alt fa-xs" aria-hidden="true"></i></a></li>
+                        <li><a href="Inprogress.html">Upcoming Rollouts</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="footer-bottom">
+                <div class="row g-2 align-items-center">
+                    <div class="col-md-6 text-center text-md-start">
+                        &copy; <span data-current-year>2026</span> <a href="index.html">Abhilekh</a>, Shapoorji Pallonji Private Limited. All rights reserved.
+                    </div>
+                    <div class="col-md-6 text-center text-md-end">
+                        Designed by <a href="#team">Design &amp; Build GETs &amp; PGMTs</a>
                     </div>
                 </div>
             </div>
         </div>
-        <!-- Copyright End -->
+    </footer>
 
+    <!-- Back to Top -->
+    <a href="#main-content" class="btn btn-primary btn-lg-square back-to-top" aria-label="Back to top">
+        <i class="fas fa-arrow-up" aria-hidden="true"></i>
+    </a>
 
-        <!-- Back to Top -->
-        <a href="#" class="btn btn-primary btn-lg-square rounded-circle back-to-top"><i class="fa fa-arrow-up"></i></a>   
-
-        
-        <!-- JavaScript Libraries -->
-        <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.4/jquery.min.js"></script>
-        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0/dist/js/bootstrap.bundle.min.js"></script>
-        <script src="lib/wow/wow.min.js"></script>
-        <script src="lib/easing/easing.min.js"></script>
-        <script src="lib/waypoints/waypoints.min.js"></script>
-        <script src="lib/counterup/counterup.min.js"></script>
-        <script src="lib/lightbox/js/lightbox.min.js"></script>
-        <script src="lib/owlcarousel/owl.carousel.min.js"></script>
-        
-
-        <!-- Template Javascript -->
-        <script src="js/main.js"></script>
-    </body>
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="js/main.js"></script>
+</body>
 
 </html>

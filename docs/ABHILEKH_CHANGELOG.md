@@ -1,0 +1,136 @@
+# Abhilekh — Permanent Change Log
+
+All meaningful inspections, architectural decisions, code edits, bug fixes, and QA verification results are recorded in this log immediately after completion.
+
+---
+
+## Session 1 — Complete Repository Audit & Baseline Documentation
+
+### Session Information
+- **Date & Time:** 2026-12-21 05:22 UTC
+- **Development Phase:** Phase 1 — Complete Codebase Inspection
+- **Objective:** Inspect every HTML, CSS, SCSS, JS, and asset file in `codewithdkd/Abhilekh`, audit git history, links, security, accessibility, performance, and UI/UX, and establish baseline audit, changelog, and roadmap documents.
+
+### Changes Performed
+- Inspected all 10 HTML files, `css/style.css`, `css/bootstrap.min.css` (header & primary color overrides), `scss/bootstrap.scss`, `js/main.js`, `READ-ME.txt`, `lib/waypoints/links.php`, and all 31 files under `img/`.
+- Analyzed git history (`main`, 25 commits), including commit `ef3b452` which partially patched `#00D084` to `#0072b7` in only 3 locations of `css/bootstrap.min.css`.
+- Ran automated Python checks for: unused images, broken/case-sensitive local links, leading spaces in URLs, WCAG color contrast ratios, image dimensions/sizes, and external CDN URLs.
+- Ran `modern-web-guidance legacy-scan` (38 guides / 52 rules, 109 files scanned -> 16 findings: 4 `innerHTML = ""`, 2 `WOW.js`, 10 missing SRI attributes on CDN links).
+- Documented complete findings, security redactions, and prioritized plan in `docs/PROJECT_AUDIT.md` and `docs/DEVELOPMENT_ROADMAP.md`.
+- Initialized this permanent changelog (`docs/ABHILEKH_CHANGELOG.md`).
+
+### Files Modified
+- `docs/PROJECT_AUDIT.md` — Created complete audit report covering architecture, stack, existing functionalities, UI/UX, accessibility, code quality, performance, security, and prioritized recommendations.
+- `docs/DEVELOPMENT_ROADMAP.md` — Created roadmap with phased milestones, priorities, status tracking, and list of files awaiting user approval before deletion/rename.
+- `docs/ABHILEKH_CHANGELOG.md` — Created permanent change log initialized with Session 1.
+
+### Testing
+- **Checks Executed:** Static file inspection, Python link/image/contrast audit, `git log` analysis, `modern-web-guidance legacy-scan`.
+- **Browser Testing:** Pending (scheduled after Phase 2/3 implementation so all modified pages are verified together).
+- **Errors Identified:** 31 leaked `#00d084` rules in `css/bootstrap.min.css`, hardcoded API key in `Guwahati Airport.html` & `trial.html`, DOM XSS sinks via `innerHTML`, `collapseButton` listener leak in `trial.html`, unclosed navbar `<div>` tags, stray `</i>` tags, case-mismatch `residential.html` links, double-loaded Bootstrap CSS, unguarded `submitButton`, reversed blog carousel arrows, 5.36 MB `carousel-2.png`, WCAG contrast failures.
+
+### Pending Work
+- Phase 2: Establish Design System (`scss/_tokens.scss`, updated `scss/bootstrap.scss`, refactored `css/style.css`).
+- Phase 3: Build unified safe `js/directory.js`, modernize `js/main.js`, and upgrade all 10 HTML pages.
+- Phase 4/5: Full HTML/JS hardening, live browser QA across desktop/tablet/mobile viewports.
+
+### Development Status
+- Phase 1 (Audit & Documentation): **Completed**
+- Phase 2 (Design System): **In Progress**
+- Phase 3 (Website Modernization): **Pending**
+- Phase 4 (Code Quality & Hardening): **Pending**
+- Phase 5 (Browser QA & Responsive Testing): **Pending**
+- Phase 6 (Asset Optimization & Cleanup): **Pending (Approval Needed)**
+- Phase 7 (API Key Security Remediation): **Blocked (Owner Action)**
+
+---
+
+## Session 2 — Design System, Unified Document Browser & Full Modernization
+
+### Session Information
+- **Date & Time:** 2026-12-21 05:25–05:34 UTC
+- **Development Phase:** Phase 2 (Design System), Phase 3 (Website Modernization), Phase 4 (Hardening) & Phase 5 (Browser QA)
+- **Objective:** Establish the SP Corporate Blue design system (`#0072B7` + Slate), replace duplicated XSS-prone Google Sheets scripts with a unified safe module, modernize all 10 HTML pages without losing existing copy or functionality, eliminate jQuery/OwlCarousel fragility caught during browser QA, and verify across desktop, tablet, and mobile viewports.
+
+### Changes Performed
+
+#### Features Added
+- Created `scss/_tokens.scss` as the single source of truth for brand colors, surfaces, semantic status pills, typography, radii, shadows, and motion tokens.
+- Created `js/directory.js` — zero-dependency, XSS-safe Document Repository module supporting both **Category View (`Sheet1`)** and **Folder Tree View (`Sheet3`)** with tab switching, instant live search, column sorting, clickable breadcrumbs, responsive folder tiles, file-type badges (`PDF`, `CAD`, `XLS`, `DOC`, `PPT`, `IMG`, `FILE`), in-memory sheet caching, `AbortSignal.timeout()` fetch guard, loading state, empty filter state, and error state with Retry/Refresh buttons.
+- Added native `<dialog>` **Global Quick Search** (`Ctrl+K` / `Cmd+K` or header Search button) indexing all sectors, projects, pages, and the Suggestions form.
+- Added live **Sector Filter Pills** (`All`, `Live`, `Onboarding`) on `index.html` and live **Project Search** on `aviation.html`.
+- Added native zero-dependency Hero Slider (`initHeroSlider()` in `js/main.js`) with auto-advance, pause on hover/focus, prev/next buttons, slide dots, keyboard arrow support, and `prefers-reduced-motion` support.
+- Added inline SVG data-URI favicon across all 10 HTML pages.
+
+#### Existing Features Modified
+- Updated `scss/bootstrap.scss` to import `_tokens.scss` (`#0072B7` corporate blue instead of stale `#00D084` neon green).
+- Modernized all 10 HTML pages (`index.html`, `aviation.html`, `Guwahati Airport.html`, `trial.html`, `commercial.html`, `healthcare.html`, `institutional.html`, `Residential.html`, `sports.html`, `Inprogress.html`) with a consistent sticky header, SVG brand mark, proper `aria-current="page"` state, breadcrumb hero banners, responsive content layout, and balanced 4-column enterprise footer.
+- Switched the homepage Learnings section from Owl Carousel to a responsive 4-column grid (`row g-4`) so all cards remain visible on first paint even if external CDNs are blocked.
+- Upgraded the 5 onboarding sector pages from raw `pending.png` dumps to structured onboarding cards displaying each sector's description, planned document taxonomy, and contribution CTAs.
+- Routed all sector links directly to their actual pages (fixing `Inprogress.html` detours and `aviation.html` pointing to `trial.html` instead of `Guwahati Airport.html`).
+
+#### UI/UX Improvements
+- Eliminated neon-yellow `#faf87b` directory bar and `border-radius: 50px` table styling on `Guwahati Airport.html`.
+- Fixed WCAG color contrast issues by replacing `#00D084` leaks (`2.03:1`) with `#0072B7` (`5.13:1` white text), body text `#475569` (`7.58:1` on white), and dark footer text `#E2E8F0` / `#B8C7D4` on `#0F2430`.
+- Replaced layout-thrashing `@keyframes image-zoom` (`height` + `opacity` flicker) with GPU-only `transform: scale()` Ken Burns motion.
+- Switched `.dir-grid` to responsive `flex-wrap` so the Folder Tree `Reset` button stays compact (`101.86 × 42.5px`) instead of stretching to 50% width.
+- Added progressive CSS scroll-driven reveals (`@supports (animation-timeline: view())`) replacing WOW.js.
+
+#### Bugs Fixed
+- Fixed unclosed navbar `<div>` tags, stray `</i>` tags, duplicate `</div>` tags, and leading whitespace before `<!DOCTYPE html>`.
+- Fixed case-sensitive 404 link mismatch (`residential.html` -> `Residential.html`) across all sector pages.
+- Fixed leading space inside `href=" https://forms.office.com/r/26GnhX8R5u"`.
+- Fixed `trial.html` stacked `click` listener leak on `collapseButton` and `Guwahati Airport.html` unguarded `submitButton` error.
+- Fixed DOM XSS sinks (`innerHTML` with spreadsheet values) using `document.createElement()`, `textContent`, `replaceChildren()`, and `http:`/`https:` URL protocol validation.
+- Fixed Font Awesome 6-only `fa-folder-tree` icon to FA 5.15.4-compatible `fa-sitemap` in `js/directory.js`.
+- Fixed critical offline/CDN failure where `owl.carousel.min.css` hid the Hero and Learnings sections (`display: none`) when jQuery CDN was unreachable.
+- Fixed `/favicon.ico` 404 console error.
+
+#### Performance Improvements
+- Removed duplicate Bootstrap 5.0.2 CDN CSS and unused Axios CDN from `Guwahati Airport.html` and `trial.html`.
+- Removed unused `animate.min.css`, `lightbox`, `wow.min.js`, `easing`, `waypoints`, and `counterup` `<script>`/`<link>` tags from all pages.
+- Removed jQuery 3.6.4 and Owl Carousel completely from `index.html`.
+- Added `fetchpriority="high"` to Hero Slide 1 and `fetchpriority="low" loading="lazy"` to slides 2–5, plus `loading="lazy"` on below-the-fold images.
+
+### Files Modified
+- `scss/_tokens.scss` — New SCSS token definitions for SP Corporate Blue & slate design system.
+- `scss/bootstrap.scss` — Synced Bootstrap variables with `_tokens.scss`.
+- `css/style.css` — Complete enterprise design system stylesheet (CSS custom properties, `#0072B7` overrides, header, native hero slider, cards, document repository browser, dialog search, footer, scroll reveals, reduced-motion).
+- `js/directory.js` — New unified XSS-safe Sheet1/Sheet3 document directory browser.
+- `js/main.js` — Replaced jQuery/OwlCarousel logic with native hero slider, Quick Search dialog, sector/project filtering, sticky header, back-to-top, and dynamic copyright year.
+- `index.html` — Modernized homepage with native hero slider, stats strip, about highlights, filterable 6-sector grid, 4-column learnings grid, refined team section, 4-column footer, SVG favicon.
+- `aviation.html` — Modernized sector listing with breadcrumbs, facts, live project search, fixed `Guwahati Airport.html` link, SVG favicon, footer.
+- `Guwahati Airport.html` — Unified flagship project overview + tabbed Sheet1/Sheet3 document browser using `js/directory.js`, removed duplicate CDN deps, SVG favicon, footer.
+- `trial.html` — Modernized Sheet3 folder tree page reusing `js/directory.js`, removed duplicate CDN deps & bugs, SVG favicon, footer.
+- `commercial.html`, `healthcare.html`, `institutional.html`, `Residential.html`, `sports.html` — Replaced commented aviation clone, placeholder `"Button"`, and raw `pending.png` with branded onboarding pages, planned taxonomy, fixed `Residential.html` case links, SVG favicon, footer.
+- `Inprogress.html` — Added full navbar, modern WIP card, quick navigation links, SVG favicon, footer.
+
+### Testing
+- **Static Checks:**
+  - HTML tag balance check across all 10 HTML files: **0 errors, 0 unclosed tags**.
+  - Local link & asset case-sensitivity check: **0 broken links, 0 case mismatches, 0 leading spaces**.
+  - `node --check js/main.js` & `js/directory.js`: **PASS**.
+  - `innerHTML` audit on custom JS: **0 occurrences**.
+  - `modern-web-guidance legacy-scan` re-run: reduced from **16 -> 11** findings (all 4 `innerHTML = ""` and `js/main.js` `WOW.js` resolved; remaining 10 are SRI hashes on third-party CDN tags and 1 vendored `lib/wow/wow.min.js` pending cleanup approval).
+- **Live Browser QA (`http://127.0.0.1:8765`, Desktop `1440×900`, Tablet `768×1024`, Mobile `390×844`):**
+  - `index.html`: **PASS** — Hero Slider visible immediately (`1425×576px`), Next slide switches to Slide 2, Stats Strip overlaps cleanly, filter pills (`Live (1)` / `All (6)`) work, Quick Search (`Guwahati`) & `Escape` close work, `Projects` dropdown shows all 6 sectors, 4-column Learnings grid renders, Team images (`Person.png` ×4, `Team.jpg`) load when scrolled into view, **0px horizontal overflow** across Desktop/Tablet/Mobile, **0 local JS errors**, **0 `/favicon.ico` 404**.
+  - `aviation.html`: **PASS** — 3 images loaded, breadcrumb accurate, `Leh` search filters to 1 card, **0px overflow**, **0 local JS errors**.
+  - `Guwahati Airport.html`: **PASS** — Displays graceful error state (`Unable to fetch live document directory` + `Try Again` & `Refresh`) because external Google Sheets is unreachable in this sandbox VM; switching to `Folder Tree` tab works cleanly and `Reset` button is compact (`101.86 × 42.5px`); **0px overflow**, **0 local JS errors**.
+  - `trial.html`, `commercial.html`, `Residential.html`, `Inprogress.html`: **PASS** — Header, footer, headings, images, **0px overflow**, **0 local JS errors**.
+  - **Environment Note:** External `fonts.googleapis.com` and `sheets.googleapis.com` returned `net::ERR_TUNNEL_CONNECTION_FAILED` inside the isolated remote VM. Live Google Sheets row rendering could **not** be end-to-end verified inside this VM and should be verified once opened on a network with Google Sheets access.
+
+### Pending Work
+- Phase 6: Image compression (`carousel-2.png` 5.36 MB, `carousel-5.jpg` 1.65 MB, `Team.jpg` 1.28 MB, `Airpng.png` 825 KB) and removal of unused files (`img/Thumbs.db`, `img/Aviation - Copy.jpg`, `img/about-2.jpg`, `img/service-5.jpg`, `img/service-6.jpg`, `lib/waypoints/links.php`, unused `lib/` folders) — awaiting user approval.
+- Phase 7: Restrict/rotate the hardcoded Google Sheets API key in Google Cloud Console (and optionally move behind a proxy/Apps Script).
+- Phase 8: Populate live project listings for the 5 onboarding sectors, 2 remaining airports, Learnings case studies, and Team member profiles.
+- Add SRI `integrity="sha384-..."` hashes once verified against live CDN bytes (not fabricated offline).
+
+### Development Status
+- Phase 1 (Audit & Documentation): **Completed**
+- Phase 2 (Design System & SCSS Tokens): **Completed**
+- Phase 3 (Website Modernization): **Completed**
+- Phase 4 (Code Quality & Security Hardening): **Completed** *(except owner-side API key rotation & CDN SRI hashes)*
+- Phase 5 (Browser QA & Responsive Testing): **Completed** *(live Google Sheets row fetch unverified due to VM egress block)*
+- Phase 6 (Asset Optimization & Cleanup): **Pending (Approval Needed)**
+- Phase 7 (API Key Security Remediation): **Blocked (Owner Action)**
+- Phase 8 (Real Content Population): **Pending**

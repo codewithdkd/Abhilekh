@@ -1,0 +1,76 @@
+// ============================================================================
+// Abhilekh Design System — Core SCSS Tokens
+// Single source of truth for brand colors, surfaces, typography, spacing,
+// radii, elevation, and motion. Compiled CSS mirrors these as :root variables.
+// ============================================================================
+
+// Brand Colors (Shapoorji Pallonji Design & Build Corporate Palette)
+$brand-primary:       #0072B7; // WCAG AA 5.13:1 with #FFFFFF
+$brand-primary-hover: #005B92; // WCAG AAA 7.21:1 with #FFFFFF
+$brand-primary-dark:  #004773;
+$brand-primary-soft:  #E8F3FA;
+$brand-primary-ring:  rgba(0, 114, 183, 0.24);
+
+$brand-secondary:     #17303B; // Deep engineering slate
+$brand-navy:          #0F2430; // Dark footer & high-contrast surface
+$brand-accent:        #0EA5E9; // Subtle highlight accent (on dark surfaces)
+
+// Neutral Surfaces & Text (WCAG AA+ verified)
+$surface-page:        #F4F7FA;
+$surface-card:        #FFFFFF;
+$surface-muted:       #EEF2F6;
+$surface-border:      #DCE4EC;
+$surface-border-dark: #CBD5E1;
+
+$text-primary:        #0F172A; // 17.85:1 on white
+$text-secondary:      #334155; // 10.35:1 on white
+$text-body:           #475569; //  7.58:1 on white
+$text-muted:          #64748B; //  4.76:1 on white
+$text-on-dark:        #E2E8F0; // 12.1:1 on #0F2430
+$text-on-dark-muted:  #B8C7D4; //  8.4:1 on #0F2430
+
+// Semantic Status Colors
+$status-live-bg:      #ECFDF5;
+$status-live-text:    #065F46;
+$status-live-border:  #A7F3D0;
+
+$status-wip-bg:       #FFFBEB;
+$status-wip-text:     #92400E;
+$status-wip-border:   #FDE68A;
+
+$status-info-bg:      #EFF6FF;
+$status-info-text:    #1E40AF;
+$status-info-border:  #BFDBFE;
+
+$status-danger-bg:    #FEF2F2;
+$status-danger-text:  #991B1B;
+$status-danger-border:#FECACA;
+
+// Typography
+$font-sans:           "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+$font-heading:        "Inter", "Roboto", -apple-system, BlinkMacSystemFont, sans-serif;
+$font-mono:           ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+// Radii
+$radius-xs:           4px;
+$radius-sm:           6px;
+$radius-md:           10px;
+$radius-lg:           14px;
+$radius-xl:           20px;
+$radius-pill:         9999px;
+
+// Elevation Shadows
+$shadow-xs:           0 1px 2px rgba(15, 23, 42, 0.05);
+$shadow-sm:           0 2px 8px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+$shadow-md:           0 10px 28px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(15, 23, 42, 0.04);
+$shadow-lg:           0 20px 48px rgba(15, 23, 42, 0.14), 0 4px 12px rgba(15, 23, 42, 0.06);
+
+// Spacing & Layout
+$header-height:       72px;
+$container-max:       1280px;
+
+// Motion
+$ease-standard:       cubic-bezier(0.22, 1, 0.36, 1);
+$duration-fast:       160ms;
+$duration-base:       260ms;
+$duration-slow:       420ms;

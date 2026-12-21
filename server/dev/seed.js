@@ -12,7 +12,7 @@ const { createApp } = require("../app");
 const config = getConfig({
   NODE_ENV: process.env.NODE_ENV || "development",
   ENABLE_DEV_TOOLS: "true",
-  ADMIN_EMAIL: process.env.ADMIN_EMAIL || "admin@shapoorji.com",
+  ADMIN_EMAIL: process.env.ADMIN_EMAIL || "deepak.kumar8@shapoorji.com",
   BLOG_WEBHOOK_SECRET: process.env.BLOG_WEBHOOK_SECRET || "dev-local-webhook-secret-change-in-production"
 });
 
@@ -43,6 +43,7 @@ async function run() {
 
   // Seed authorised dev senders
   const senders = [
+    ["deepak.kumar8@shapoorji.com", "Deepak Kumar"],
     ["arjun.mehta@shapoorji.com", "Arjun Mehta"],
     ["priya.nair@shapoorji.com", "Priya Nair"],
     ["rohan.kulkarni@shapoorji.com", "Rohan Kulkarni"]

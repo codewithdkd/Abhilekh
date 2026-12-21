@@ -101,6 +101,14 @@ function createApp(config) {
   const storage = createStorage(config);
   const mailer = createMailer(db, config);
 
+  // Ensure the designated administrator is always authorised to submit on a fresh DB
+  if (config.adminEmail) {
+    db.prepare(
+      `INSERT OR IGNORE INTO authorised_blog_senders (email, employee_name, is_active)
+       VALUES (?, ?, 1)`
+    ).run(config.adminEmail, "Administrator");
+  }
+
   const allowPublic = createRateLimiter({ windowMs: config.rateLimitWindowMs, max: config.rateLimitPublicMax });
   const allowWebhook = createRateLimiter({ windowMs: config.rateLimitWindowMs, max: config.rateLimitWebhookMax });
 

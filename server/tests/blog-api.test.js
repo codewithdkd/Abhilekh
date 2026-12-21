@@ -12,7 +12,7 @@ const VALID_PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 const SECRET = "test-webhook-secret-with-plenty-of-entropy-12345";
-const ADMIN_EMAIL = "admin@shapoorji.com";
+const ADMIN_EMAIL = "deepak.kumar8@shapoorji.com";
 const SENDER_EMAIL = "engineer@shapoorji.com";
 
 describe("Abhilekh Blogs & Updates Backend API", () => {
@@ -40,7 +40,7 @@ describe("Abhilekh Blogs & Updates Backend API", () => {
       siteBaseUrl: "https://codewithdkd.github.io/Abhilekh",
       corsAllowedOrigins: ["http://127.0.0.1:8080"],
       databasePath: path.join(tmpDir, "test.db"),
-      sharedMailboxEmail: "abhilekh@shapoorji.com",
+      sharedMailboxEmail: "deepak.kumar8@shapoorji.com",
       adminEmail: ADMIN_EMAIL,
       allowedEmailDomain: "shapoorji.com",
       webhookSecret: SECRET,
@@ -153,6 +153,12 @@ describe("Abhilekh Blogs & Updates Backend API", () => {
   });
 
   it("accepts valid submission with image, sanitizes XSS HTML, generates BLOG-1001 as PENDING_APPROVAL", async () => {
+    // Valid 1x1 JPEG bytes
+    const VALID_JPEG_BASE64 = Buffer.from([
+      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x01, 0x00, 0x48,
+      0x00, 0x48, 0x00, 0x00, 0xff, 0xd9
+    ]).toString("base64");
+
     const res = await fetch(`${baseUrl}/api/blogs/email-submit`, {
       method: "POST",
       headers: webhookHeaders,
@@ -163,7 +169,11 @@ describe("Abhilekh Blogs & Updates Backend API", () => {
         subject: "BLOG: Completion of HVAC Installation at New Hospital",
         submission_reference: "msg-unique-001",
         content: `<p>Successful completion of HVAC installation and testing.</p><script>alert('xss')</script><p onclick="evil()">Read <a href="javascript:alert(1)">bad</a> and <a href="https://example.com">good</a>.</p>`,
-        attachments: [{ filename: "Project-01.png", mime_type: "image/png", content_base64: VALID_PNG_BASE64, caption: "HVAC Chiller Plant" }]
+        attachments: [
+          { filename: "Project-01.png", mime_type: "image/png", content_base64: VALID_PNG_BASE64, caption: "HVAC Chiller Plant" },
+          { filename: "Project-02.jpg", mime_type: "image/jpeg", content_base64: VALID_JPEG_BASE64, caption: "AHU Room" },
+          { filename: "Project-03.jpg", mime_type: "image/jpeg", content_base64: VALID_JPEG_BASE64, caption: "Testing & Commissioning" }
+        ]
       })
     });
     assert.equal(res.status, 201);
@@ -171,7 +181,7 @@ describe("Abhilekh Blogs & Updates Backend API", () => {
     assert.equal(data.success, true);
     assert.equal(data.blog_id, "BLOG-1001");
     assert.equal(data.status, "PENDING_APPROVAL");
-    assert.equal(data.images_stored, 1);
+    assert.equal(data.images_stored, 3);
     blog1Id = data.blog_id;
 
     // Duplicate submission_reference blocked
@@ -262,12 +272,25 @@ describe("Abhilekh Blogs & Updates Backend API", () => {
     assert.ok(!detail.article.content_html.includes("onclick"));
     assert.ok(!detail.article.content_html.includes("javascript:"));
     assert.ok(detail.article.content_html.includes('href="https://example.com/"'));
-    assert.equal(detail.article.images.length, 1);
+    assert.equal(detail.article.images.length, 3);
+    assert.deepEqual(
+      detail.article.images.map((i) => i.display_order),
+      [0, 1, 2]
+    );
+    assert.equal(detail.article.images[0].image_caption, "HVAC Chiller Plant");
+    assert.equal(detail.article.images[1].image_caption, "AHU Room");
+    assert.equal(detail.article.images[2].image_caption, "Testing & Commissioning");
 
-    // Uploaded image serves cleanly
-    const imgRes = await fetch(`${baseUrl}${detail.article.images[0].image_url}`);
-    assert.equal(imgRes.status, 200);
-    assert.equal(imgRes.headers.get("content-type"), "image/png");
+    // All 3 uploaded images serve cleanly with correct MIME types
+    const imgRes1 = await fetch(`${baseUrl}${detail.article.images[0].image_url}`);
+    assert.equal(imgRes1.status, 200);
+    assert.equal(imgRes1.headers.get("content-type"), "image/png");
+    const imgRes2 = await fetch(`${baseUrl}${detail.article.images[1].image_url}`);
+    assert.equal(imgRes2.status, 200);
+    assert.equal(imgRes2.headers.get("content-type"), "image/jpeg");
+    const imgRes3 = await fetch(`${baseUrl}${detail.article.images[2].image_url}`);
+    assert.equal(imgRes3.status, 200);
+    assert.equal(imgRes3.headers.get("content-type"), "image/jpeg");
 
     // Categories endpoint counts published article
     const cats = await (await fetch(`${baseUrl}/api/blogs/categories`)).json();
@@ -330,7 +353,7 @@ describe("Abhilekh Blogs & Updates Backend API", () => {
       siteBaseUrl: "https://codewithdkd.github.io/Abhilekh",
       corsAllowedOrigins: [],
       databasePath: ":memory:",
-      sharedMailboxEmail: "abhilekh@shapoorji.com",
+      sharedMailboxEmail: "deepak.kumar8@shapoorji.com",
       adminEmail: ADMIN_EMAIL,
       allowedEmailDomain: "shapoorji.com",
       webhookSecret: SECRET,

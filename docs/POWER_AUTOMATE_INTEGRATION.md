@@ -11,7 +11,7 @@ In Microsoft Power Automate:
 - **Action (`HTTP`)** — **Premium connector** (NOT included in free/seeded M365 Power Automate licenses!).
 
 ### Low-Cost / Free Options If You Do Not Have Power Automate Premium
-1. **Recommended Free Alternative:** Run a small scheduled **Microsoft Graph API** poller (free M365 app registration with `Mail.Read` + `Mail.Send` on the single shared mailbox `abhilekh@shapoorji.com` via Exchange Application Access Policy) inside the same Node.js backend, OR on an Azure Functions free consumption plan / GitHub Actions cron! It polls unread messages, posts to `handleEmailSubmit` / `handleModeration`, and sends replies via Graph with **\$0 Power Automate Premium license cost**.
+1. **Recommended Free Alternative:** Run a small scheduled **Microsoft Graph API** poller (free M365 app registration with `Mail.Read` + `Mail.Send` on the single shared mailbox `deepak.kumar8@shapoorji.com` via Exchange Application Access Policy) inside the same Node.js backend, OR on an Azure Functions free consumption plan / GitHub Actions cron! It polls unread messages, posts to `handleEmailSubmit` / `handleModeration`, and sends replies via Graph with **\$0 Power Automate Premium license cost**.
 2. **Power Automate with Premium (if your org already has M365/PA Premium):** Use the exact HTTP webhook contract documented below.
 3. **Azure Logic Apps (Consumption plan):** Pay-per-execution (often within pennies/free monthly grant) includes built-in HTTP actions and Office 365 Outlook connectors without per-user Power Automate Premium seats.
 
@@ -34,7 +34,7 @@ Never expose `BLOG_WEBHOOK_SECRET` in frontend JavaScript or public repositories
 
 ## 3. Flow 1 — Employee Blog Submission (`POST /api/blogs/email-submit`)
 
-- **Trigger:** When a new email arrives in shared mailbox `abhilekh@shapoorji.com` (V2) with **Subject Filter** `BLOG:` (case-insensitive).
+- **Trigger:** When a new email arrives in shared mailbox `deepak.kumar8@shapoorji.com` (V2) with **Subject Filter** `BLOG:` (case-insensitive).
 - **Include Attachments:** Yes (`Get Attachment (V2)` if using Outlook connector).
 - **Idempotency Key:** Pass Outlook's immutable `internetMessageId` or `messageId` as `submission_reference`.
 
@@ -82,13 +82,13 @@ Never expose `BLOG_WEBHOOK_SECRET` in frontend JavaScript or public repositories
 
 ## 4. Flow 2 — Admin Approval (`POST /api/blogs/email-approve`)
 
-- **Trigger:** When a new email arrives in `abhilekh@shapoorji.com` from `ADMIN_EMAIL` containing `APPROVE: BLOG-` in the subject or first line.
+- **Trigger:** When a new email arrives in `deepak.kumar8@shapoorji.com` from `ADMIN_EMAIL` containing `APPROVE: BLOG-` in the subject or first line.
 - **Important:** Pass the raw email body (or subject) in `command_text` so the backend strips quoted reply threads (`>`, `On ... wrote:`, `--- Original Message ---`) and ignores stale commands in email history.
 
 ### Request Payload
 ```json
 {
-  "admin_email": "admin@shapoorji.com",
+  "admin_email": "deepak.kumar8@shapoorji.com",
   "command_text": "APPROVE: BLOG-1001\n\nOn Mon, Dec 21 wrote:\n> old thread",
   "approval_reference": "<outlook-reply-message-id>"
 }
@@ -121,7 +121,7 @@ Never expose `BLOG_WEBHOOK_SECRET` in frontend JavaScript or public repositories
 ### Request Payload
 ```json
 {
-  "admin_email": "admin@shapoorji.com",
+  "admin_email": "deepak.kumar8@shapoorji.com",
   "command_text": "REJECT: BLOG-1001",
   "rejection_reason": "Please attach high-resolution site photos and resubmit.",
   "approval_reference": "<outlook-reply-message-id>"

@@ -52,7 +52,7 @@ function getConfig(overrides = {}) {
       .map((s) => s.trim())
       .filter(Boolean),
     databasePath: path.resolve(ROOT_DIR, env.DATABASE_PATH || "./data/abhilekh.db"),
-    sharedMailboxEmail: String(env.SHARED_MAILBOX_EMAIL || "abhilekh@shapoorji.com").trim().toLowerCase(),
+    sharedMailboxEmail: String(env.SHARED_MAILBOX_EMAIL || "deepak.kumar8@shapoorji.com").trim().toLowerCase(),
     adminEmail: String(env.ADMIN_EMAIL || "").trim().toLowerCase(),
     allowedEmailDomain: String(env.ALLOWED_EMAIL_DOMAIN || "shapoorji.com").trim().toLowerCase().replace(/^@/, ""),
     webhookSecret: String(env.BLOG_WEBHOOK_SECRET || ""),

@@ -13,7 +13,7 @@
   "use strict";
 
   const cfg = Object.assign(
-    { apiBaseUrl: "", sharedMailbox: "abhilekh@shapoorji.com", pageSize: 6 },
+    { apiBaseUrl: "", sharedMailbox: "deepak.kumar8@shapoorji.com", pageSize: 6 },
     window.ABHILEKH_BLOG_CONFIG || {}
   );
   const API_BASE = String(cfg.apiBaseUrl || "").replace(/\/+$/, "");
@@ -55,9 +55,11 @@
 
   function articleHref(slug, isRootPage) {
     const encoded = encodeURIComponent(slug);
-    // Clean URL when served by Node server; fallback query param supported by static HTML
     if (location.protocol === "file:") {
       return `${isRootPage ? "learning/" : ""}article.html?slug=${encoded}`;
+    }
+    if (API_BASE && !location.origin.startsWith(API_BASE)) {
+      return `${API_BASE}/learning/blogs/${encoded}`;
     }
     return `/learning/blogs/${encoded}`;
   }
@@ -262,11 +264,12 @@
       }
       const grid = el("div", { className: "row g-4" }, data.items.map((item) => buildBlogCard(item, true)));
       rootEl.replaceChildren(grid);
-    } catch {
+    } catch (err) {
+      console.warn("[Abhilekh Blogs] Unable to fetch live blog preview:", err);
       renderOfflineState(
         rootEl,
-        "Blog API not connected",
-        `Start the Abhilekh Blog backend or configure apiBaseUrl in js/blog-config.js to display live published articles from ${cfg.sharedMailbox}.`
+        "No published updates available right now",
+        `Please check back shortly, or submit a story by emailing ${cfg.sharedMailbox} with subject "BLOG: Your Title".`
       );
     }
   }
@@ -662,7 +665,16 @@
     }
   }
 
+  function rewriteCrossOriginLinks() {
+    if (!API_BASE || location.protocol === "file:" || location.origin.startsWith(API_BASE)) return;
+    document.querySelectorAll('a[href="/learning/blogs"], a[href="/learning"]').forEach((a) => {
+      const target = a.getAttribute("href");
+      a.setAttribute("href", `${API_BASE}${target}`);
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
+    rewriteCrossOriginLinks();
     initGuideDialogs();
     const homePreview = document.querySelector("[data-blog-home-preview]");
     if (homePreview) initHomePreview(homePreview);

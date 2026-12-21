@@ -11,3 +11,4 @@ data/
 # OS / editor artifacts
 .DS_Store
 node_modules/
+.firebaserc

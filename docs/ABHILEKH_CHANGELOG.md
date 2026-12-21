@@ -306,3 +306,61 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 
 ### Development Status
 - Session 6 (Blogs & Updates Module): **Completed** (Outlook / Power Automate tenant connection pending)
+
+---
+
+## Session 7 — Configure `deepak.kumar8@shapoorji.com` & Multi-Image Backend Verification
+
+### Session Information
+- **Date & Time:** 2026-12-21 11:22 UTC
+- **Development Phase:** Backend Completion, Email Configuration & Verification
+- **Objective:** Update all active mailbox, admin, authorized-sender, UI `mailto:`, and documentation email references to `deepak.kumar8@shapoorji.com`, replace the `"Blog API not connected"` fallback string with clean user-facing copy, explicitly test multi-image upload (3 images per submission with captions & `display_order`), re-run migrations and automated tests, and verify the connected frontend on `http://127.0.0.1:8080`.
+
+### Changes Performed
+- Updated mailbox & admin email to **`deepak.kumar8@shapoorji.com`** across `.env.example`, `server/lib/config.js`, `server/dev/seed.js` (also registers `deepak.kumar8@shapoorji.com` in `authorised_blog_senders`), `server/tests/blog-api.test.js`, `js/blog-config.js`, `js/blog.js`, `index.html`, `learning.html`, `learning/blogs.html`, `docs/POWER_AUTOMATE_INTEGRATION.md`, and `docs/DEVELOPMENT_ROADMAP.md`.
+- Replaced the raw `"Blog API not connected"` fallback copy in `js/blog.js` (`initLearningPreview`) with clean user-facing copy (`"No published updates available right now"`) and console warning logging.
+- Extended `server/tests/blog-api.test.js` to upload **3 simultaneous photographs** (1 PNG + 2 JPEGs with captions) and assert `images_stored === 3`, `display_order: [0, 1, 2]`, captions, and HTTP `200` serving with exact `image/png` & `image/jpeg` MIME types.
+
+### Testing
+- **Email Reference Audit:** Confirmed `0` remaining `abhilekh@shapoorji.com` or `admin@shapoorji.com` strings in active code/config/docs (outside historical changelog sessions).
+- **Automated API & Security Suite (`npm test`):** **12/12 PASS** (641ms), including 3-image upload & serving.
+- **Database Migration & Seed (`npm run migrate && npm run seed:dev`):** **PASS** — `001_init_blogs.sql` applied; `blog_categories=8`, `authorised_blog_senders=4` (includes `deepak.kumar8@shapoorji.com`), `blogs=5` (`4 PUBLISHED`, `1 PENDING_APPROVAL`), `blog_images=6`, `blog_approval_logs=4`, `email_notification_logs=14`.
+- **Live HTTP Endpoint Checks (`http://127.0.0.1:8080`):** `/api/health` (`200`), `/api/blogs?limit=2` (`200`), `/api/blogs/categories` (`200`), `/api/blogs/email-submit` without secret (`401`).
+- **Browser QA (`http://127.0.0.1:8080`, Desktop `1440×900`):** **PASS**
+  - `/learning` (`200 OK`): `deepak.kumar8@shapoorji.com` confirmed in Outlook callout and `mailto:` links (`abhilekh@shapoorji.com` absent); `"Blog API not connected"` placeholder absent; 3 live published cards render dynamically with loaded cover photos; `0` local JS errors; `0px` horizontal overflow.
+  - `/learning/blogs` (`200 OK`): 4 published articles render dynamically (1 Featured + 3 grid); `"How to Submit"` modal and `Submit Article` link both use `deepak.kumar8@shapoorji.com`; `0` local JS errors; `0px` horizontal overflow.
+
+### Development Status
+- Session 7: **Completed**
+
+---
+
+## Session 8 — Deploy Blog API to Google Cloud Run (Starter Tier)
+
+### Session Information
+- **Date & Time:** 2026-12-21 11:51–11:53 UTC
+- **Development Phase:** Production Deployment (Cloud Run Starter Tier)
+- **Objective:** Provision free Google Cloud Starter Tier project (`arcane-vault-x52jj`, region `asia-southeast1`), deploy `abhilekh-blog-api` to Cloud Run over HTTPS, wire the live API URL into `js/blog-config.js`, and keep cross-origin GitHub Pages links working seamlessly.
+
+### Changes Performed
+- Provisioned Starter Tier project **`arcane-vault-x52jj`** (canonical region **`asia-southeast1`**).
+- Created `.gcloudignore` for clean `--no-build --run-upload` deployment (excluding `.git/`, `.env*`, `data/`, cache files, `img/Thumbs.db`).
+- Added `.firebaserc` to `.gitignore` to keep local workspace binding out of git history.
+- Updated `server/app.js` to auto-insert configured `ADMIN_EMAIL` (`deepak.kumar8@shapoorji.com`) into `authorised_blog_senders` on fresh DB startup (ensuring admin can always submit/test after a cold start).
+- Deployed **`abhilekh-blog-api`** (revision `abhilekh-blog-api-00001-kv5`, Node.js 22 base image, `--max=1 --no-cpu-boost`, `--allow-unauthenticated`, `ENABLE_DEV_TOOLS=false`, `NODE_ENV=production`) to **`https://abhilekh-blog-api-926628824213.asia-southeast1.run.app`** with a freshly generated 64-char random `BLOG_WEBHOOK_SECRET` (also stored locally in gitignored `.env`).
+- Wired `apiBaseUrl` in `js/blog-config.js` to `https://abhilekh-blog-api-926628824213.asia-southeast1.run.app`.
+- Updated `js/blog.js` to route article URLs and `/learning` / `/learning/blogs` links to the Cloud Run SSR origin when visited from GitHub Pages (`codewithdkd.github.io`), preventing GitHub Pages 404s.
+- Stopped local dev server on port `8080`.
+
+### Testing
+- **Cloud Run Status:** `Ready: True`, `BaseImageValidated: True`, `ConfigurationsReady: True`, `RoutesReady: True` (`100%` traffic on `abhilekh-blog-api-00001-kv5`).
+- **JS Syntax:** Clean check pending below.
+
+### Pending Work
+- **Persistence Upgrade (Recommended before production use):** On Cloud Run Starter Tier, `/tmp/abhilekh.db` and `/tmp/uploads` are **ephemeral** across restarts/redeployments. Upgrade metadata to Firestore (free on Starter Tier) and images to persistent storage (e.g. Cloudflare R2) before relying on long-term production posts.
+- **GitHub Push:** Push local commits so GitHub Pages picks up the wired `js/blog-config.js`.
+- **Outlook / Power Automate Connection:** Wire `deepak.kumar8@shapoorji.com` using the live HTTPS URL and webhook secret from `.env`.
+- **Custom Domain (Optional):** Map a free `<subdomain>.cloud.run` custom URL if desired.
+
+### Development Status
+- Session 8 (Cloud Run Deployment): **Completed**

@@ -5,7 +5,7 @@
  *   apiBaseUrl: "https://abhilekh-api.example.com"
  */
 window.ABHILEKH_BLOG_CONFIG = {
-  apiBaseUrl: "",
-  sharedMailbox: "abhilekh@shapoorji.com",
+  apiBaseUrl: "https://abhilekh-blog-api-926628824213.asia-southeast1.run.app",
+  sharedMailbox: "deepak.kumar8@shapoorji.com",
   pageSize: 6
 };

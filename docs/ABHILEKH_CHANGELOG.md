@@ -448,3 +448,95 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 
 ### Development Status
 - Session 10 Changes: **Completed (static-verified; pushed per user request)**
+
+---
+
+## Session 11 — Remove Navbar Dropdown Tags & Further Tighten Section Top Spacing
+
+### Session Information
+- **Date & Time:** 2026-12-21 13:11–13:13 UTC
+- **Development Phase:** Phase 3 Refinement (User Requested)
+- **Objective:** Remove all `Live` and `Soon` tags from the `Projects` dropdown menu in the navigation bar across all pages, tighten the top padding of `#sectors` (Project Directory) and `#blog` (Learnings From the Projects) by another 40%, and verify `sitemap.html` / `sitemap.xml` are up to date.
+
+### Changes Performed
+- **All 14 HTML Pages (`*.html`, `learning/*.html`):** Removed all 84 `<span class="dropdown-dot ...">Live/Soon</span>` tags (6 per page) from the navbar `Projects` dropdown.
+- **`css/style.css`:**
+  - Removed unused `.site-header .dropdown-dot`, `.dropdown-dot--live`, and `.dropdown-dot--wip` CSS rules.
+  - Set `.site-header .dropdown-item` `justify-content: flex-start; gap: 0.5rem;` and `.dropdown-menu` `min-width: 220px;`.
+  - Reduced `.sectors-section, .learnings-section` `padding-top` by another 40%: from `clamp(1.8rem, 3.3vw, 2.85rem)` (~`45.6px` at 1440px) to `clamp(1.05rem, 2vw, 1.7rem)` (~`27.2px` at 1440px). Added explicit `margin-top: 0;`.
+- **`sitemap.html` / `sitemap.xml`:** Confirmed all 13 static pages, `Learning Resources`, and `Submit a Blog` are included and valid; navbar `Live`/`Soon` tags removed from `sitemap.html` as well.
+
+### Files Modified
+- `index.html`, `aviation.html`, `commercial.html`, `healthcare.html`, `institutional.html`, `Residential.html`, `sports.html`, `Guwahati Airport.html`, `trial.html`, `Inprogress.html`, `sitemap.html`, `learning.html`, `learning/blogs.html`, `learning/article.html` — Removed `Live`/`Soon` tags from navbar `Projects` dropdown.
+- `css/style.css` — Cleaned dropdown CSS and further reduced `#sectors` & `#blog` top padding.
+- `docs/ABHILEKH_CHANGELOG.md` — Logged Session 11.
+
+### Testing
+- **Static Checks:** **PASS** — `84` dropdown tags removed across `14` HTML files; `0` remaining `dropdown-dot` occurrences across HTML/CSS; `errors=0, unclosed=[]` on all `14` HTML files; `sitemap.xml` valid XML.
+- **Browser QA:** Pending (not yet visually verified after Session 11 edits).
+
+### Development Status
+- Session 11 Changes: **Completed (static-verified)**
+
+---
+
+## Session 12 — Custom Suggestions & Feedback Page with Google Form Backend Adapter
+
+### Session Information
+- **Date & Time:** 2026-12-21 13:13–13:15 UTC
+- **Development Phase:** Phase 3 Enhancement (User Requested)
+- **Objective:** Replace the external Microsoft Form (`forms.office.com/r/26GnhX8R5u`, opening in a new tab) with a custom, Abhilekh-themed **Suggestions & Feedback** webpage (`suggestions.html`) that opens in the **same tab** and submits responses directly to a configurable **Google Form** endpoint (`formResponse`) in the background.
+
+### Changes Performed
+- **Created `suggestions.html`:** Matches Abhilekh's sticky header (no `Live`/`Soon` dropdown tags, `Suggestions` marked `active` / `aria-current="page"`), breadcrumb hero, 2-column form + info sidebar, simplified footer, and SVG favicon. Includes `Full Name`, `Email Address`, `Feedback Type` (4 radio options inside `<fieldset>`/`<legend>`), `Business Segment / Area` (`<select>`), `Project / Page Reference` (optional), `Your Suggestion / Details` (`<textarea>` with character counter), and honeypot field.
+- **Created `js/suggestions-config.js`:** Clean configuration object for `googleFormAction` (`/formResponse`), `fields.*` (`entry.XXXXXXXXX` IDs), and optional `fallbackFormUrl` (existing Microsoft Form kept as backup until Google Form IDs are connected).
+- **Created `js/suggestions.js`:** Accessible, zero-dependency form handler following interaction-timed validation (`:user-invalid` + `WeakMap` fallback, initial `aria-invalid="false"`, dynamic `aria-describedby` linking via `data-error`, single polite live region, focus routing on failed submit, double-submit guard, honeypot filter, `fetch(..., { method: "POST", mode: "no-cors", body: formData })`, honest warning banner when Google Form endpoint is unconfigured, and confirmation panel after submission).
+- **Updated `css/style.css`:** Added `.visually-hidden`, `.suggestion-card`, `.suggestion-sidebar-card`, `.suggestion-field`, `.suggestion-input`, `:user-invalid`/`:user-valid` styles, `.suggestion-radio-grid`, `.suggestion-alert*`, `.suggestion-success*`, and `.suggestion-guide-list` using existing `--ak-*` design tokens (`min-height: 48px`, `font-size: max(1rem, 1em)`).
+- **Updated All Internal Links (Same Tab, No `target="_blank"`):**
+  - Updated all 14 existing HTML pages (root pages → `suggestions.html`; `learning/*.html` → `../suggestions.html`), removing `target="_blank"`, `rel="noopener noreferrer"`, and footer `fa-external-link-alt` icon.
+  - Updated `js/main.js` `SEARCH_INDEX` entry to `suggestions.html` (`status: "Page"`).
+  - Updated `sitemap.html` (`Suggestions & Feedback` → `suggestions.html`, pill `Live`) and added `suggestions.html` to `sitemap.xml`.
+
+### Files Modified / Created
+- Created: `suggestions.html`, `js/suggestions-config.js`, `js/suggestions.js`.
+- Modified: `css/style.css`, `js/main.js`, `sitemap.xml`, `index.html`, `aviation.html`, `commercial.html`, `healthcare.html`, `institutional.html`, `Residential.html`, `sports.html`, `Guwahati Airport.html`, `trial.html`, `Inprogress.html`, `sitemap.html`, `learning.html`, `learning/blogs.html`, `learning/article.html`, `docs/ABHILEKH_CHANGELOG.md`.
+
+### Testing
+- **Static Checks:** **PASS** — All **15 HTML files** balanced (`0` errors, `0` unclosed tags); `node --check` passed on `js/main.js`, `js/suggestions-config.js`, `js/suggestions.js`; `sitemap.xml` valid XML; `0` remaining `forms.office.com` links outside `fallbackFormUrl` in `js/suggestions-config.js`.
+- **Browser / Live Google Form Test:** Pending (Google Form `formResponse` URL and `entry.*` IDs not yet supplied by owner).
+
+### Pending Work
+- Paste the Google Form `formResponse` URL and `entry.XXXXXXXXX` field IDs into `js/suggestions-config.js`, then verify live submission to Google Forms / linked Google Sheet.
+- Run live browser QA on `suggestions.html` (and Session 11 edits) when ready.
+
+### Development Status
+- Session 12 Changes: **Superseded by Session 13 (switched to embedded Microsoft Form per user request)**
+
+---
+
+## Session 13 — Embed Existing Microsoft Form Inside `suggestions.html`
+
+### Session Information
+- **Date & Time:** 2026-12-21 13:16–13:18 UTC
+- **Development Phase:** Phase 3 Enhancement (User Requested)
+- **Objective:** Keep the existing Microsoft Form (`https://forms.office.com/r/26GnhX8R5u`) by embedding it directly inside Abhilekh's themed `suggestions.html` page so users submit feedback in the **same tab** without leaving the site, and remove the unused Google Form adapter files and CSS.
+
+### Changes Performed
+- **`suggestions.html`:** Replaced the custom Google Form fields with a clean, responsive embedded Microsoft Forms `<iframe>` (`https://forms.office.com/r/26GnhX8R5u?embed=true`, `title`, `referrerpolicy="strict-origin-when-cross-origin"`, `allowfullscreen`), paired with an **Open Fullscreen** fallback link/note in case a browser blocks third-party iframe cookies or framing.
+- **Removed unused files:** Deleted `js/suggestions-config.js` and `js/suggestions.js`.
+- **`css/style.css`:** Replaced unused custom form rules (`.suggestion-field`, `.suggestion-input`, `.suggestion-radio-*`, `.suggestion-alert*`, `.suggestion-success*`) with minimal `.suggestion-embed-*` and `.suggestion-iframe` styles (`height: clamp(760px, 85vh, 1080px)`).
+- **Verified `server/app.js`:** Confirmed `helmet` has `contentSecurityPolicy: false`, so Cloud Run/Express will not block the Microsoft Forms iframe.
+
+### Files Modified / Deleted
+- Modified: `suggestions.html`, `css/style.css`, `docs/ABHILEKH_CHANGELOG.md`.
+- Deleted: `js/suggestions-config.js`, `js/suggestions.js`.
+
+### Testing
+- **Static Checks:** **PASS** — `suggestions.html` balanced (`errors=0, unclosed=[]`); zero references to deleted `suggestions-config.js`/`suggestions.js`.
+- **Browser / External Iframe Verification:** Not tested inside this VM (external `forms.office.com` is blocked by sandbox egress; test live after pushing to GitHub Pages).
+
+### Pending Work
+- Commit and push Sessions 11–13 to `origin/main` when approved, then verify the live embedded Microsoft Form loads cleanly in a real browser.
+
+### Development Status
+- Session 13 Changes: **Completed locally (static-verified; ready to push)**

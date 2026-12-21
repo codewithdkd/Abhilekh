@@ -23,7 +23,7 @@
     { title: "Blogs & Updates", meta: "Learning · Published news, achievements & stories", url: "learning/blogs.html", status: "Live" },
     { title: "Learnings & Best Practices", meta: "Homepage · Lessons from completed projects", url: "index.html#blog", status: "Page" },
     { title: "Site Map", meta: "Navigation · Complete directory of Abhilekh pages", url: "sitemap.html", status: "Page" },
-    { title: "Submit Suggestions / Query", meta: "External · Microsoft Forms feedback", url: "https://forms.office.com/r/26GnhX8R5u", status: "External", external: true }
+    { title: "Suggestions & Feedback", meta: "Form · Suggest documents, updates, or improvements", url: "suggestions.html", status: "Page" }
   ];
 
   // 1. Dismiss initial spinner immediately once DOM is ready

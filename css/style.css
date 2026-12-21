@@ -375,7 +375,7 @@ a:hover {
   border-radius: var(--ak-radius-md);
   box-shadow: var(--ak-shadow-lg);
   padding: 0.5rem;
-  min-width: 240px;
+  min-width: 220px;
   margin-top: 0.45rem;
 }
 
@@ -387,8 +387,8 @@ a:hover {
   color: var(--ak-text-secondary);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+  justify-content: flex-start;
+  gap: 0.5rem;
   transition: background-color var(--ak-t-fast) var(--ak-ease), color var(--ak-t-fast) var(--ak-ease);
 }
 
@@ -397,26 +397,6 @@ a:hover {
 .site-header .dropdown-item[aria-current="page"] {
   background-color: var(--ak-primary-soft);
   color: var(--ak-primary-dark);
-}
-
-.site-header .dropdown-dot {
-  font-size: 0.65rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  padding: 0.15rem 0.45rem;
-  border-radius: var(--ak-radius-pill);
-  letter-spacing: 0.04em;
-}
-
-.site-header .dropdown-dot--live {
-  background: var(--ak-live-bg);
-  color: var(--ak-live-text);
-  border: 1px solid var(--ak-live-border);
-}
-
-.site-header .dropdown-dot--wip {
-  background: var(--ak-surface-muted);
-  color: var(--ak-text-muted);
 }
 
 .header-search-btn {
@@ -1127,7 +1107,8 @@ a:hover {
 
 .sectors-section,
 .learnings-section {
-  padding-top: clamp(1.8rem, 3.3vw, 2.85rem);
+  margin-top: 0;
+  padding-top: clamp(1.05rem, 2vw, 1.7rem);
 }
 
 /* ============================================================================
@@ -1750,4 +1731,84 @@ a:hover {
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ============================================================================
+   Suggestions & Feedback Page (Embedded Microsoft Form)
+   ============================================================================ */
+.suggestion-card,
+.suggestion-sidebar-card {
+  background: var(--ak-surface);
+  border: 1px solid var(--ak-border);
+  border-radius: var(--ak-radius-xl);
+  box-shadow: var(--ak-shadow-sm);
+}
+
+.suggestion-sidebar-card {
+  padding: 1.4rem 1.5rem;
+}
+
+.suggestion-embed-card {
+  overflow: hidden;
+}
+
+.suggestion-embed-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1.1rem 1.4rem;
+  border-bottom: 1px solid var(--ak-border);
+  background: var(--ak-surface);
+}
+
+.suggestion-embed-wrap {
+  width: 100%;
+  background: var(--ak-bg);
+}
+
+.suggestion-iframe {
+  display: block;
+  width: 100%;
+  height: clamp(760px, 85vh, 1080px);
+  border: 0;
+}
+
+.suggestion-embed-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.9rem 1.4rem;
+  font-size: 0.84rem;
+  color: var(--ak-text-muted);
+  border-top: 1px solid var(--ak-border);
+  background: var(--ak-surface);
+}
+
+.suggestion-embed-note i {
+  margin-top: 0.2rem;
+  flex-shrink: 0;
+}
+
+.suggestion-guide-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.9rem;
+  font-size: 0.9rem;
+  color: var(--ak-text-secondary);
+}
+
+.suggestion-guide-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  line-height: 1.5;
+}
+
+.suggestion-guide-list i {
+  margin-top: 0.25rem;
+  flex-shrink: 0;
 }

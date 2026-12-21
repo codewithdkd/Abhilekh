@@ -217,3 +217,32 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 
 ### Development Status
 - Session 4 Changes: **Completed**
+
+---
+
+## Session 5 — Remove Pillars / Key Initiatives & Tighten About Spacing
+
+### Session Information
+- **Date & Time:** 2026-12-21 07:17 UTC
+- **Development Phase:** Phase 3 Refinement (User Requested)
+- **Objective:** Remove the `Pillars / Key Initiatives` 4-card block from `#about`, clean up its unused CSS and sitemap label, and reduce both the top and bottom vertical padding of the `#about` section.
+
+### Changes Performed
+- **Removed Pillars / Key Initiatives (`index.html`, `css/style.css`, `sitemap.html`):**
+  - Deleted `<div class="initiatives-block">` (including `Centralized Project Repository`, `Structured Document Navigation`, `Knowledge & Best Practices`, and `Continuous Improvement`) from `index.html`.
+  - Removed unused `.initiatives-block`, `.initiatives-header`, `.initiatives-grid`, `.initiative-card`, `.initiative-icon`, `.initiative-title`, and `.initiative-text` CSS rules (plus their responsive media queries) from `css/style.css`.
+  - Updated the `About Us & Key Initiatives` link label in `sitemap.html` to `About Us`.
+- **Tightened About Vertical Spacing (`css/style.css`):**
+  - Reduced `.about-section` padding from `padding-top: clamp(1.75rem, 3vw, 2.5rem); padding-bottom: clamp(2.75rem, 4.5vw, 4rem);` to `padding-top: clamp(1.25rem, 2.2vw, 2rem); padding-bottom: clamp(1.5rem, 2.6vw, 2.25rem);`.
+
+### Files Modified
+- `index.html` — Removed `.initiatives-block` from `#about`.
+- `css/style.css` — Tightened `.about-section` top/bottom padding and removed unused `.initiatives-*`/`.initiative-*` styles.
+- `sitemap.html` — Updated link label to `About Us`.
+
+### Testing
+- **Static Checks:** Confirmed `0` remaining references to `initiatives-block`, `initiative-card`, `Key Initiatives`, `Centralized Project Repository`, or `Structured Document Navigation` across `.html`, `css/`, and `js/` files; HTML balance verified clean on `index.html` and `sitemap.html`.
+- **Browser QA:** Pending confirmation on `http://127.0.0.1:8765/index.html`.
+
+### Development Status
+- Session 5 Changes: **Completed** (Browser check running)

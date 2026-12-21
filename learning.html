@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <title>Learning — Knowledge Resources, Blogs &amp; Updates | Abhilekh</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Explore Abhilekh Learning: project lessons learned, best practices, and Blogs &amp; Updates from Shapoorji Pallonji Design &amp; Build teams.">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230072b7'/%3E%3Cpath d='M7 23h18a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-7l-2-3H7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2Z' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.15.4/css/all.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+
+    <link href="css/bootstrap.min.css" rel="stylesheet">
+    <link href="css/style.css" rel="stylesheet">
+    <link href="css/blog.css" rel="stylesheet">
+</head>
+
+<body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <div id="spinner" class="show bg-white position-fixed w-100 h-100 top-0 start-0 d-flex align-items-center justify-content-center">
+        <div class="spinner-border text-primary" style="width: 2.5rem; height: 2.5rem;" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+    </div>
+
+    <header class="site-header">
+        <nav class="navbar navbar-expand-lg px-3 px-lg-5" aria-label="Primary navigation">
+            <div class="container-fluid px-0">
+                <a href="index.html" class="brand-mark text-decoration-none">
+                    <span class="brand-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
+                            <path d="M8 13h8M8 17h5"/>
+                        </svg>
+                    </span>
+                    <span class="brand-text-wrap">
+                        <span class="brand-title">ABHILEKH <span class="brand-beta">Beta</span></span>
+                        <span class="brand-sub">Design &amp; Build · SPCL</span>
+                    </span>
+                </a>
+
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="fas fa-bars" aria-hidden="true"></span>
+                </button>
+
+                <div class="collapse navbar-collapse" id="navbarCollapse">
+                    <div class="navbar-nav ms-auto align-items-lg-center gap-lg-1 my-3 my-lg-0">
+                        <a href="index.html" class="nav-item nav-link">Home</a>
+                        <a href="index.html#about" class="nav-item nav-link">About</a>
+                        <a href="learning.html" class="nav-item nav-link active" aria-current="page">Learnings</a>
+                        <div class="nav-item dropdown">
+                            <a href="#" class="nav-link dropdown-toggle" id="projectsDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">Projects</a>
+                            <div class="dropdown-menu dropdown-menu-end" aria-labelledby="projectsDropdown">
+                                <a href="aviation.html" class="dropdown-item"><span>Aviation</span><span class="dropdown-dot dropdown-dot--live">Live</span></a>
+                                <a href="commercial.html" class="dropdown-item"><span>Commercial</span><span class="dropdown-dot dropdown-dot--wip">Soon</span></a>
+                                <a href="healthcare.html" class="dropdown-item"><span>Healthcare &amp; Hospitality</span><span class="dropdown-dot dropdown-dot--wip">Soon</span></a>
+                                <a href="institutional.html" class="dropdown-item"><span>Institutional</span><span class="dropdown-dot dropdown-dot--wip">Soon</span></a>
+                                <a href="Residential.html" class="dropdown-item"><span>Residential</span><span class="dropdown-dot dropdown-dot--wip">Soon</span></a>
+                                <a href="sports.html" class="dropdown-item"><span>Sports Facilities</span><span class="dropdown-dot dropdown-dot--wip">Soon</span></a>
+                            </div>
+                        </div>
+                        <a href="https://forms.office.com/r/26GnhX8R5u" class="nav-item nav-link" target="_blank" rel="noopener noreferrer">Suggestions</a>
+                    </div>
+                    <button type="button" class="header-search-btn ms-lg-3" data-open-search aria-label="Search Abhilekh">
+                        <i class="fas fa-search" aria-hidden="true"></i>
+                        <span>Search</span>
+                        <span class="kbd-hint d-none d-xl-inline">Ctrl K</span>
+                    </button>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main id="main-content">
+        <section class="page-hero">
+            <div class="container">
+                <nav aria-label="Breadcrumb">
+                    <ol class="ak-breadcrumb">
+                        <li><a href="index.html">Home</a></li>
+                        <li aria-current="page">Learning</li>
+                    </ol>
+                </nav>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div>
+                        <h1 class="mb-2">Abhilekh Learning Hub</h1>
+                        <p class="page-hero-lead">Engineering insights, project lessons learned, and employee-contributed Blogs &amp; Updates from across Shapoorji Pallonji Design &amp; Build.</p>
+                    </div>
+                    <nav class="learning-subnav" aria-label="Learning sections">
+                        <a href="/learning" aria-current="page">Overview</a>
+                        <a href="/learning/blogs">Blogs &amp; Updates</a>
+                        <a href="#resources">Learning Resources</a>
+                    </nav>
+                </div>
+            </div>
+        </section>
+
+        <!-- New Feature: Blogs & Updates -->
+        <section class="section-block">
+            <div class="container">
+                <div class="d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-3 mb-4">
+                    <div>
+                        <span class="section-eyebrow"><i class="fas fa-newspaper" aria-hidden="true"></i> New Publishing Module</span>
+                        <h2 class="section-title mb-1">Blogs &amp; Updates</h2>
+                        <p class="section-lead mb-0">Company news, project achievements, construction milestones, employee stories, and technology insights — reviewed before publication.</p>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="/learning/blogs" class="btn btn-primary"><i class="fas fa-book-open" aria-hidden="true"></i> View All Blogs</a>
+                        <a href="mailto:abhilekh@shapoorji.com?subject=BLOG%3A%20" class="btn btn-soft"><i class="fas fa-paper-plane" aria-hidden="true"></i> Submit via Outlook</a>
+                    </div>
+                </div>
+
+                <div data-blog-learning-preview>
+                    <div class="dir-state bg-white border rounded-3">
+                        <div class="spinner-border text-primary spinner-border-sm mb-2" role="status"><span class="visually-hidden">Loading...</span></div>
+                        <p class="small text-muted mb-0">Loading latest published blogs...</p>
+                    </div>
+                </div>
+
+                <!-- Outlook Email Submission Callout -->
+                <div class="submit-callout mt-5">
+                    <div class="row g-4 align-items-center">
+                        <div class="col-lg-8">
+                            <span class="status-pill status-pill--live mb-2">No Website Login Required</span>
+                            <h3 class="h4 mb-2">Share Your Project Story via Company Outlook</h3>
+                            <p class="mb-3">
+                                Authorised <strong>@shapoorji.com</strong> employees can submit an article directly from Outlook. Send your email to
+                                <span class="submit-code">abhilekh@shapoorji.com</span> with subject starting with
+                                <span class="submit-code">BLOG: Your Article Title</span> and attach your project photographs.
+                            </p>
+                            <div class="small text-white-50">
+                                <i class="fas fa-shield-alt me-1" aria-hidden="true"></i>
+                                Every submission receives a unique Blog ID and is published only after administrator approval via email.
+                            </div>
+                        </div>
+                        <div class="col-lg-4 d-flex flex-wrap gap-2 justify-content-lg-end">
+                            <a href="mailto:abhilekh@shapoorji.com?subject=BLOG%3A%20Article%20Title" class="btn btn-light"><i class="fas fa-envelope" aria-hidden="true"></i> Compose Email</a>
+                            <a href="/learning/blogs" class="btn btn-outline-light">Browse Archive</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Preserved Existing Learning Resources -->
+        <section id="resources" class="section-block section-block--surface">
+            <div class="container">
+                <div class="text-center mx-auto mb-5" style="max-width: 720px;">
+                    <span class="section-eyebrow"><i class="fas fa-lightbulb" aria-hidden="true"></i> Existing Resources</span>
+                    <h2 class="section-title">Learnings From the Projects</h2>
+                    <p class="section-lead mx-auto mb-0">
+                        In this section, you'll find key insights and lessons from various projects, highlighting challenges, solutions, and best practices. These posts offer practical knowledge to improve future project outcomes and foster team growth.
+                    </p>
+                </div>
+
+                <div class="row g-4">
+                    <div class="col-md-6 col-xl-3">
+                        <article class="learning-card w-100">
+                            <div class="learning-card-media">
+                                <img src="img/service-1.jpg" loading="lazy" alt="Project case study preview 1">
+                            </div>
+                            <div class="learning-card-body">
+                                <span class="status-pill status-pill--info align-self-start mb-2">Case Study Slot</span>
+                                <h3 class="h5 mb-2">Project Name</h3>
+                                <p class="small text-body mb-3">The blog section is a valuable resource for visitors. It provides a steady stream of informative content, including expert advice, industry news, and exclusive tips.</p>
+                                <div class="learning-author">
+                                    <img src="img/person2.png" loading="lazy" alt="Author avatar">
+                                    <div>
+                                        <div class="fw-semibold text-dark small">Author</div>
+                                        <div class="text-muted" style="font-size: 0.78rem;">November 29, 2024</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                    <div class="col-md-6 col-xl-3">
+                        <article class="learning-card w-100">
+                            <div class="learning-card-media">
+                                <img src="img/service-2.jpg" loading="lazy" alt="Project case study preview 2">
+                            </div>
+                            <div class="learning-card-body">
+                                <span class="status-pill status-pill--info align-self-start mb-2">Case Study Slot</span>
+                                <h3 class="h5 mb-2">Project Name</h3>
+                                <p class="small text-body mb-3">The blog section is a valuable resource for visitors. It provides a steady stream of informative content, including expert advice, industry news, and exclusive tips.</p>
+                                <div class="learning-author">
+                                    <img src="img/person2.png" loading="lazy" alt="Author avatar">
+                                    <div>
+                                        <div class="fw-semibold text-dark small">Author</div>
+                                        <div class="text-muted" style="font-size: 0.78rem;">November 29, 2024</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                    <div class="col-md-6 col-xl-3">
+                        <article class="learning-card w-100">
+                            <div class="learning-card-media">
+                                <img src="img/service-3.jpg" loading="lazy" alt="Project case study preview 3">
+                            </div>
+                            <div class="learning-card-body">
+                                <span class="status-pill status-pill--info align-self-start mb-2">Case Study Slot</span>
+                                <h3 class="h5 mb-2">Project Name</h3>
+                                <p class="small text-body mb-3">The blog section is a valuable resource for visitors. It provides a steady stream of informative content, including expert advice, industry news, and exclusive tips.</p>
+                                <div class="learning-author">
+                                    <img src="img/person2.png" loading="lazy" alt="Author avatar">
+                                    <div>
+                                        <div class="fw-semibold text-dark small">Author</div>
+                                        <div class="text-muted" style="font-size: 0.78rem;">November 29, 2024</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                    <div class="col-md-6 col-xl-3">
+                        <article class="learning-card w-100">
+                            <div class="learning-card-media">
+                                <img src="img/service-4.jpg" loading="lazy" alt="Project case study preview 4">
+                            </div>
+                            <div class="learning-card-body">
+                                <span class="status-pill status-pill--info align-self-start mb-2">Case Study Slot</span>
+                                <h3 class="h5 mb-2">Project Name</h3>
+                                <p class="small text-body mb-3">The blog section is a valuable resource for visitors. It provides a steady stream of informative content, including expert advice, industry news, and exclusive tips.</p>
+                                <div class="learning-author">
+                                    <img src="img/person2.png" loading="lazy" alt="Author avatar">
+                                    <div>
+                                        <div class="fw-semibold text-dark small">Author</div>
+                                        <div class="text-muted" style="font-size: 0.78rem;">November 29, 2024</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <div class="row g-4 align-items-start justify-content-between">
+                <div class="col-lg-6">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <span class="brand-icon" aria-hidden="true">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
+                                <path d="M8 13h8M8 17h5"/>
+                            </svg>
+                        </span>
+                        <span class="h4 text-white mb-0">Abhilekh</span>
+                    </div>
+                    <p class="mb-0" style="max-width: 480px;">Uniting legacy with innovation to drive excellence. Empowering collaboration and knowledge-sharing across Shapoorji Pallonji Design &amp; Build teams.</p>
+                </div>
+
+                <div class="col-6 col-md-4 col-lg-3">
+                    <h5>Quick Links</h5>
+                    <ul class="footer-links">
+                        <li><a href="sitemap.html"><i class="fas fa-sitemap fa-xs" aria-hidden="true"></i> Site Map</a></li>
+                        <li><a href="Inprogress.html">Upcoming Rollouts</a></li>
+                    </ul>
+                </div>
+
+                <div class="col-6 col-md-4 col-lg-3">
+                    <h5>Contribute</h5>
+                    <ul class="footer-links">
+                        <li><a href="https://forms.office.com/r/26GnhX8R5u" target="_blank" rel="noopener noreferrer">Suggestions Form <i class="fas fa-external-link-alt fa-xs" aria-hidden="true"></i></a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <div class="row g-2 align-items-center">
+                    <div class="col-md-6 text-center text-md-start">&copy; <span data-current-year>2026</span> <a href="index.html">Abhilekh</a>, Shapoorji Pallonji Private Limited. All rights reserved.</div>
+                    <div class="col-md-6 text-center text-md-end">Designed by Design &amp; Build GETs &amp; PGMTs</div>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <a href="#main-content" class="btn btn-primary btn-lg-square back-to-top" aria-label="Back to top"><i class="fas fa-arrow-up" aria-hidden="true"></i></a>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="js/main.js"></script>
+    <script src="js/blog-config.js"></script>
+    <script src="js/blog.js"></script>
+</body>
+
+</html>

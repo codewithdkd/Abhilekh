@@ -242,7 +242,67 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 
 ### Testing
 - **Static Checks:** Confirmed `0` remaining references to `initiatives-block`, `initiative-card`, `Key Initiatives`, `Centralized Project Repository`, or `Structured Document Navigation` across `.html`, `css/`, and `js/` files; HTML balance verified clean on `index.html` and `sitemap.html`.
-- **Browser QA:** Pending confirmation on `http://127.0.0.1:8765/index.html`.
+- **Browser QA (`http://127.0.0.1:8765`, Desktop `1440×900`):** **PASS**
+  - `index.html`: `Pillars`, `Key Initiatives`, and all 4 card titles completely absent (`foundForbidden: []`); `#about` measured top offset **`31.67px`** (~`32px`) and bottom offset **`36px`**; `#sectors` immediately follows `#about` (`0px` gap); `0px` horizontal overflow; `0` local JS errors.
+  - `sitemap.html`: `About Us` link confirmed (`About Us & Key Initiatives` removed); `0px` overflow; `0` local JS errors.
 
 ### Development Status
-- Session 5 Changes: **Completed** (Browser check running)
+- Session 5 Changes: **Completed**
+
+---
+
+## Session 6 — Integrated Blogs & Updates Module with Email-Based Publishing
+
+### Session Information
+- **Date & Time:** 2026-12-21 08:49–08:57 UTC
+- **Development Phase:** Master Prompt Phases 1–11 (Learning Integration, DB & Migrations, APIs, Storage, Acknowledgements, Power Automate Docs, Testing & QA)
+- **Objective:** Integrate a secure, modular, zero-dependency corporate **Blogs & Updates** publishing system inside Abhilekh's existing **Learning** section, enabling Outlook email submissions (`abhilekh@shapoorji.com`), single-admin email approval/rejection, unique `BLOG-XXXX` IDs, automatic acknowledgements, and public editorial browsing with zero login required for employees or admins.
+
+### Changes Performed
+
+#### Architecture & Backend (`server/`, `package.json`, `.env.example`, `.gitignore`)
+- Built zero-npm-dependency Node.js 22+ backend using built-in `node:http`, `node:sqlite` (`DatabaseSync`), `node:crypto`, and `node:test`.
+- Created versioned SQL migration `server/migrations/001_init_blogs.sql` defining `blog_categories` (seeded with 8 initial categories), `authorised_blog_senders`, `blog_id_sequence` (`BLOG-1001`+), `blogs`, `blog_images`, `blog_approval_logs`, and `email_notification_logs` with foreign keys, `CHECK` constraints, `UNIQUE` constraints, and indexes.
+- Created `server/lib/config.js`, `server/lib/db.js`, `server/lib/security.js` (constant-time `X-Webhook-Secret` / Bearer auth, rate limiter, `@shapoorji.com` domain check, quoted-reply stripper, moderation command parser, allowlist HTML sanitizer), `server/lib/storage.js` (provider-independent storage interface with magic-byte verification, `LocalDiskStorage`, and R2 adapter placeholder), and `server/lib/mailer.js` (all 5 acknowledgement templates logged to DB + optional webhook delivery).
+- Created `server/app.js` and `server/index.js` exposing:
+  - `POST /api/blogs/email-submit`, `POST /api/blogs/email-approve`, `POST /api/blogs/email-reject`
+  - `GET /api/blogs`, `GET /api/blogs/categories`, `GET /api/blogs/:slug` (strictly `status = 'PUBLISHED'`)
+  - `GET /api/health`
+  - Dev-only endpoints (`/api/dev/*`) strictly returning `404` when `NODE_ENV=production` or `ENABLE_DEV_TOOLS !== 'true'`
+  - Clean SSR routes `/learning`, `/learning/blogs`, `/learning/blogs/:slug` (injecting dynamic `<title>`, meta description, and Open Graph tags for published articles)
+  - Static file serving with `/server`, `/data`, `/.git`, `/.env`, `/node_modules`, `/package.json` blocked.
+- Created `server/scripts/migrate.js`, `server/scripts/manage-sender.js` (CLI for managing `authorised_blog_senders` without exposing a public admin route), `server/dev/seed.js` (dev-only sample data seeder — 4 published + 1 pending), and `server/tests/blog-api.test.js` (12 automated integration/security tests).
+
+#### Frontend Integration (`css/blog.css`, `js/blog-config.js`, `js/blog.js`, `learning.html`, `learning/blogs.html`, `learning/article.html`)
+- Created `learning.html` (`/learning` — integrated Learning Hub preserving existing 4 Learning resource cards alongside **Blogs & Updates** preview and Outlook submission callout).
+- Created `learning/blogs.html` (`/learning/blogs` — Featured Story card, article grid, debounced search, 8 backend-driven category filter pills with counts, Load More pagination, and Outlook Submission Guide `<dialog>`).
+- Created `learning/article.html` (`/learning/blogs/:slug` — cover photo, formatted sanitized email body, multi-photo gallery with native `<dialog>` lightbox, Copy Link / LinkedIn / Email share actions, Back to Blogs, and related articles).
+- Created `js/blog.js` using XSS-safe DOM APIs (`createElement`, `textContent`, `replaceChildren`) plus client-side `DOMParser` allowlist sanitization as defense-in-depth.
+- Updated `index.html` minimally: preserved existing `#blog` Learning cards, added `Open Blogs & Updates` + `Submit via Outlook` buttons, and added optional `[data-blog-home-preview]` live strip (silently hidden if API is offline).
+- Updated header `Learnings` link across all 11 existing root HTML pages to `learning.html` (preserving existing header, footer, branding, and design language).
+- Updated `js/main.js` Quick Search index, `sitemap.html`, and `sitemap.xml` with `learning.html` and `learning/blogs.html`.
+
+#### Documentation
+- Created `docs/BLOG_MODULE_ARCHITECTURE.md` (inspection findings, file inventory, DB schema, deployment options).
+- Created `docs/POWER_AUTOMATE_INTEGRATION.md` (webhook payloads, auth, idempotency, Outlook shared mailbox setup, and free-tier licensing alternatives to Power Automate Premium HTTP actions).
+
+### Bug Fixed During Verification
+- Fixed `server/dev/seed.js` passing lowercase config override keys instead of uppercase environment variable keys (`NODE_ENV`, `ENABLE_DEV_TOOLS`, `ADMIN_EMAIL`, `BLOG_WEBHOOK_SECRET`), which initially caused `401` during seeding.
+
+### Testing
+- **Automated API & Security Suite (`node --test server/tests/blog-api.test.js`):** **12/12 PASS** (540ms) — unauthenticated webhook `401`, external domain `403`, unlisted `@shapoorji.com` sender `403`, missing `BLOG:` prefix `400`, disguised PNG magic-byte rejection `400`, oversized attachment `400`, valid submission + XSS sanitization + `BLOG-1001` pending hidden from public APIs + duplicate `409`, non-admin approval `403`, quoted-reply `APPROVE:` ignored `400`, admin approval -> `PUBLISHED` + image serving + replay `409`, rejection -> `REJECTED` stays hidden + all 5 email notification types logged, and `/api/dev/*` + `/server/*` locked (`404`) in production.
+- **Static Checks:** Clean `node --check` on all new/modified JS files; `0` HTML balance errors across all **14 HTML files**; valid `sitemap.xml`.
+- **Live Browser QA (`http://127.0.0.1:8080`, 4 published + 1 pending seeded):** **PASS**
+  - `index.html` (`1440×900`): Header `Learnings` links to `learning.html`; existing 4 Learning cards intact; `Open Blogs & Updates` / `Submit via Outlook` buttons and live 3-card strip rendered with loaded images; `0px` overflow.
+  - `/learning` (`1440×900`): Breadcrumb, sub-nav pills, 3 live published cards, Outlook callout (`abhilekh@shapoorji.com`, `BLOG: Your Article Title`), and preserved Learning Resources all rendered; `0px` overflow.
+  - `/learning/blogs` (`1440×900`, `768×1024`, `390×844`): Featured Story + 3 grid cards (`4` total; pending `BLOG-1005` strictly hidden); 8 category pills summing to 4; category filter (`Technology & Innovation (1)`) works; full-text search `"BIM"` matched 2 articles (`BLOG-1002` title + `BLOG-1001` body); `"How to Submit"` `<dialog>` opens/closes cleanly; `0px` horizontal overflow across Desktop, Tablet, and Mobile.
+  - `/learning/blogs/...-blog-1001` (`1440×900`): Cover photo, author/date/`BLOG-1001` metadata, formatted `<ul><li>` body, 2-photo gallery + lightbox `<dialog>`, share actions, Back to Blogs, and 3 related articles all verified; `0` local JS errors; `0` broken images.
+  - *(Note: External `fonts.googleapis.com` remains blocked inside the sandbox VM. Live Microsoft Outlook / Power Automate connection is **not yet connected** and requires company tenant setup.)*
+
+### Pending Work
+- Connect live Microsoft Outlook shared mailbox (`abhilekh@shapoorji.com`) using Power Automate Premium, Azure Logic Apps, or the recommended free Microsoft Graph poller (see `docs/POWER_AUTOMATE_INTEGRATION.md`).
+- Configure production hosting (`PORT`, HTTPS, `BLOG_WEBHOOK_SECRET`, `ADMIN_EMAIL`, `ENABLE_DEV_TOOLS=false`, persistent disk or Cloudflare R2) and add authorised `@shapoorji.com` senders via `node server/scripts/manage-sender.js`.
+- If hosting the static frontend separately on GitHub Pages, set `apiBaseUrl` in `js/blog-config.js`.
+
+### Development Status
+- Session 6 (Blogs & Updates Module): **Completed** (Outlook / Power Automate tenant connection pending)

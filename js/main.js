@@ -19,6 +19,8 @@
     { title: "Residential Sector", meta: "Sector · Luxury to affordable living spaces", url: "Residential.html", status: "Onboarding" },
     { title: "Sports Facilities Sector", meta: "Sector · Stadiums & arenas", url: "sports.html", status: "Onboarding" },
     { title: "About Abhilekh", meta: "Homepage · Design & Build Initiative overview", url: "index.html#about", status: "Page" },
+    { title: "Learning Hub", meta: "Learning · Resources, Blogs & Updates", url: "learning.html", status: "Live" },
+    { title: "Blogs & Updates", meta: "Learning · Published news, achievements & stories", url: "learning/blogs.html", status: "Live" },
     { title: "Learnings & Best Practices", meta: "Homepage · Lessons from completed projects", url: "index.html#blog", status: "Page" },
     { title: "Site Map", meta: "Navigation · Complete directory of Abhilekh pages", url: "sitemap.html", status: "Page" },
     { title: "Submit Suggestions / Query", meta: "External · Microsoft Forms feedback", url: "https://forms.office.com/r/26GnhX8R5u", status: "External", external: true }

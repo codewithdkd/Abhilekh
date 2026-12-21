@@ -1,0 +1,13 @@
+# Local environment secrets
+.env
+.env.local
+
+# Runtime SQLite database & local uploaded images
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# OS / editor artifacts
+.DS_Store
+node_modules/

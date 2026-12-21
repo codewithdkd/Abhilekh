@@ -21,6 +21,8 @@ Stack Strategy: Keep lightweight zero-build HTML5 + SCSS/CSS Custom Properties +
 | Phase 6 | Asset optimization & unused file cleanup *(requires user approval for deletions/renames)* | P2 | Pending | Compress 5.36 MB `carousel-2.png`, `Team.jpg`, `carousel-5.jpg`; remove `Thumbs.db`, duplicates, `links.php`, unused libs |
 | Phase 7 | API key restriction/rotation & backend proxy migration | P0 (Security) | Blocked (Owner Action) | Requires Google Cloud Console access by repo owner |
 | Phase 8 | Real content population for 5 pending sectors, 2 airports, Blogs & Team | P2 | Pending | Awaiting source project files & Google Sheet tabs |
+| Phase 9 | Blogs & Updates module (UI, SQLite migrations, APIs, storage, tests, docs) | P0 | Completed | Zero-dep Node 22 backend + editorial UI inside Learning (`12/12` API tests + browser QA pass) |
+| Phase 10 | Live Outlook (`abhilekh@shapoorji.com`) / Power Automate tenant connection | P1 | Pending (Tenant Setup) | Webhook contract documented in `docs/POWER_AUTOMATE_INTEGRATION.md` |
 
 ---
 

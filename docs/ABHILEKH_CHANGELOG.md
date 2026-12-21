@@ -209,7 +209,11 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 
 ### Testing
 - **Static Checks:** `sitemap.xml` parsed cleanly as valid XML; all **11 HTML files** passed tag balance check (`0` errors), local link check (`0` broken links), and footer consistency verification (no `Business Segments`/`Repository` headings, all link to `sitemap.html`); `node --check js/main.js` passed.
-- **Browser QA (`http://127.0.0.1:8765`):** Verification running across Desktop (`1440×900`), Tablet (`768×1024`), and Mobile (`390×844`).
+- **Browser QA (`http://127.0.0.1:8765`):** **PASS**
+  - `index.html` Desktop (`1440×900`): `#about` displays exact new copy and closing bold line with tightened top spacing; Key Initiatives renders 4 symmetrical equal-height cards (`310.20 × 199.81px`, aligned at `y: 743.70px`); footer contains strictly `Quick Links` (`Site Map`, `Upcoming Rollouts`) and `Contribute` (`Suggestions Form`); `0px` overflow; `0` local JS errors.
+  - `index.html` Tablet (`768×1024`): Key Initiatives renders symmetrical 2×2 grid (`338.80 × 178.13px`); `0px` overflow.
+  - `index.html` Mobile (`390×844`): Key Initiatives stacks cleanly in 1 column (`351 × 178.13px`); `0px` overflow.
+  - `sitemap.html` & `sitemap.xml` (`1440×900`): Loaded via footer `Site Map` link, breadcrumb `Home / Site Map`, 4 balanced cards in 2×2 grid (`581.22px` wide), `0px` overflow, `0` local JS errors; `sitemap.xml` returned `200 OK` valid XML with all 11 URLs.
 
 ### Development Status
-- Session 4 Changes: **Completed** (Browser verification running)
+- Session 4 Changes: **Completed**

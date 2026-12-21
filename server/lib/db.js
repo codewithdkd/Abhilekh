@@ -1,83 +1,688 @@
 "use strict";
 
-const fs = require("node:fs");
-const path = require("node:path");
-const { DatabaseSync } = require("node:sqlite");
+const { FieldValue } = require("firebase-admin/firestore");
+const { generateId, normalizeEmail, employeeUidFromEmail } = require("./security");
 
-const MIGRATIONS_DIR = path.resolve(__dirname, "..", "migrations");
+const DEFAULT_CATEGORIES = [
+  { slug: "company-news", name: "Company News" },
+  { slug: "project-achievements", name: "Project Achievements" },
+  { slug: "construction-milestones", name: "Construction Milestones" },
+  { slug: "employee-stories", name: "Employee Stories" },
+  { slug: "technology-innovation", name: "Technology & Innovation" },
+  { slug: "design-engineering", name: "Design & Engineering" },
+  { slug: "safety-quality", name: "Safety & Quality" },
+  { slug: "sustainability", name: "Sustainability" }
+];
 
-function openDatabase(dbPath) {
-  if (dbPath !== ":memory:") {
-    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  }
-  const db = new DatabaseSync(dbPath);
-  db.exec("PRAGMA foreign_keys = ON;");
-  if (dbPath !== ":memory:") {
-    db.exec("PRAGMA journal_mode = WAL;");
-  }
-  db.exec("PRAGMA busy_timeout = 5000;");
-  runMigrations(db);
-  return db;
+function docKeyForEmail(email) {
+  return employeeUidFromEmail(email);
 }
 
-function runMigrations(db) {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-      version TEXT PRIMARY KEY,
-      applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-    );
-  `);
+/**
+ * Shared pure filter/pagination helpers so Firestore & Memory backends behave identically.
+ */
+function filterAndPaginateBlogs(allBlogs, { category = "all", search = "", page = 1, limit = 6 } = {}) {
+  const published = allBlogs
+    .filter((b) => b.status === "PUBLISHED")
+    .sort((a, b) => String(b.publishedAt || "").localeCompare(String(a.publishedAt || "")));
 
-  const appliedRows = db.prepare("SELECT version FROM schema_migrations").all();
-  const applied = new Set(appliedRows.map((r) => r.version));
+  const catSlug = String(category || "all").trim().toLowerCase();
+  const q = String(search || "").trim().toLowerCase();
 
-  if (!fs.existsSync(MIGRATIONS_DIR)) return;
-  const files = fs
-    .readdirSync(MIGRATIONS_DIR)
-    .filter((f) => f.endsWith(".sql"))
-    .sort();
+  const filtered = published.filter((b) => {
+    if (catSlug && catSlug !== "all" && b.categorySlug !== catSlug) return false;
+    if (q) {
+      const hay = `${b.title} ${b.excerpt} ${b.content} ${b.authorName} ${b.category} ${b.blogId}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
 
-  for (const file of files) {
-    if (applied.has(file)) continue;
-    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), "utf8");
-    db.exec("BEGIN IMMEDIATE;");
-    try {
-      db.exec(sql);
-      db.prepare("INSERT INTO schema_migrations (version) VALUES (?)").run(file);
-      db.exec("COMMIT;");
-    } catch (err) {
-      db.exec("ROLLBACK;");
-      throw new Error(`Migration ${file} failed: ${err.message}`, { cause: err });
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 6), 50);
+  const safePage = Math.max(1, Number(page) || 1);
+  const total = filtered.length;
+  const end = safePage * safeLimit;
+  const slice = filtered.slice((safePage - 1) * safeLimit, end);
+
+  return {
+    items: slice,
+    featured: published.length && catSlug === "all" && !q ? published[0] : null,
+    pagination: {
+      page: safePage,
+      limit: safeLimit,
+      total,
+      hasMore: end < total
+    }
+  };
+}
+
+function buildThreadedComments(allComments, { page = 1, limit = 10 } = {}) {
+  const sorted = allComments
+    .slice()
+    .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+
+  const byParent = new Map();
+  const topLevel = [];
+  for (const c of sorted) {
+    if (c.parentId) {
+      if (!byParent.has(c.parentId)) byParent.set(c.parentId, []);
+      byParent.get(c.parentId).push(c);
+    } else {
+      topLevel.push(c);
     }
   }
+
+  function hydrate(node) {
+    const replies = (byParent.get(node.id) || []).map(hydrate);
+    return {
+      id: node.id,
+      blog_id: node.blogId,
+      parent_id: node.parentId || null,
+      employee_id: node.employeeId,
+      employee_name: node.deleted ? "Deleted" : node.employeeName,
+      content: node.deleted ? "[This comment was deleted by its author]" : node.content,
+      is_deleted: Boolean(node.deleted),
+      created_at: node.createdAt,
+      updated_at: node.updatedAt || node.createdAt,
+      replies
+    };
+  }
+
+  // Newest top-level comments first for active discussions; replies stay chronological
+  const visibleTop = topLevel
+    .filter((c) => !c.deleted || (byParent.get(c.id) || []).length > 0)
+    .reverse();
+
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 10), 50);
+  const safePage = Math.max(1, Number(page) || 1);
+  const totalTop = visibleTop.length;
+  const totalAll = sorted.filter((c) => !c.deleted).length;
+  const end = safePage * safeLimit;
+  const paged = visibleTop.slice((safePage - 1) * safeLimit, end).map(hydrate);
+
+  return {
+    items: paged,
+    pagination: {
+      page: safePage,
+      limit: safeLimit,
+      total: totalTop,
+      totalComments: totalAll,
+      hasMore: end < totalTop
+    }
+  };
 }
 
-function withTransaction(db, fn) {
-  db.exec("BEGIN IMMEDIATE;");
-  try {
-    const result = fn();
-    db.exec("COMMIT;");
-    return result;
-  } catch (err) {
-    db.exec("ROLLBACK;");
-    throw err;
+class FirestoreRepository {
+  constructor(firestore) {
+    this.fs = firestore;
+    this.col = {
+      employees: firestore.collection("employees"),
+      otp: firestore.collection("otp_verifications"),
+      sessions: firestore.collection("employee_sessions"),
+      categories: firestore.collection("blog_categories"),
+      blogs: firestore.collection("blogs"),
+      images: firestore.collection("blog_images"),
+      blobs: firestore.collection("blog_image_blobs"),
+      comments: firestore.collection("comments"),
+      reports: firestore.collection("comment_reports"),
+      emails: firestore.collection("email_notification_logs"),
+      counters: firestore.collection("counters")
+    };
+  }
+
+  async ensureSeedCategories() {
+    const snap = await this.col.categories.limit(1).get();
+    if (!snap.empty) return;
+    const batch = this.fs.batch();
+    DEFAULT_CATEGORIES.forEach((cat, idx) => {
+      batch.set(this.col.categories.doc(cat.slug), {
+        slug: cat.slug,
+        name: cat.name,
+        displayOrder: idx,
+        createdAt: new Date().toISOString()
+      });
+    });
+    await batch.commit();
+  }
+
+  async nextBlogId() {
+    const ref = this.col.counters.doc("blog_id_sequence");
+    return this.fs.runTransaction(async (tx) => {
+      const doc = await tx.get(ref);
+      const current = doc.exists ? Number(doc.data().value || 1000) : 1000;
+      const next = current + 1;
+      tx.set(ref, { value: next, updatedAt: new Date().toISOString() });
+      return `BLOG-${next}`;
+    });
+  }
+
+  async getEmployeeByEmail(email) {
+    const id = docKeyForEmail(email);
+    const snap = await this.col.employees.doc(id).get();
+    return snap.exists ? { id: snap.id, ...snap.data() } : null;
+  }
+
+  async getEmployeeById(id) {
+    const snap = await this.col.employees.doc(id).get();
+    return snap.exists ? { id: snap.id, ...snap.data() } : null;
+  }
+
+  async upsertEmployee({ email, name }) {
+    const norm = normalizeEmail(email);
+    const id = docKeyForEmail(norm);
+    const ref = this.col.employees.doc(id);
+    const now = new Date().toISOString();
+    const existing = await ref.get();
+    if (existing.exists) {
+      const data = existing.data();
+      const updatedName = name && name.trim() ? name.trim() : data.name || norm.split("@")[0];
+      await ref.update({
+        name: updatedName,
+        lastVerifiedAt: now,
+        updatedAt: now
+      });
+      return { id, ...data, name: updatedName, lastVerifiedAt: now, updatedAt: now };
+    }
+    const record = {
+      email: norm,
+      firebaseUid: id,
+      name: (name && name.trim()) || "",
+      domain: norm.split("@")[1] || "",
+      isVerified: true,
+      createdAt: now,
+      lastVerifiedAt: now,
+      updatedAt: now
+    };
+    await ref.set(record);
+    return { id, ...record };
+  }
+
+  async updateEmployeeName(employeeId, name) {
+    const clean = String(name || "").trim().slice(0, 100);
+    if (!clean) return;
+    await this.col.employees.doc(employeeId).update({
+      name: clean,
+      updatedAt: new Date().toISOString()
+    });
+  }
+
+  async saveOtpChallenge({ email, otpHash, expiresAt, lastSentAt }) {
+    const id = docKeyForEmail(email);
+    await this.col.otp.doc(id).set({
+      email: normalizeEmail(email),
+      otpHash,
+      attempts: 0,
+      usedAt: null,
+      expiresAt,
+      lastSentAt,
+      createdAt: new Date().toISOString()
+    });
+  }
+
+  async getOtpChallenge(email) {
+    const snap = await this.col.otp.doc(docKeyForEmail(email)).get();
+    return snap.exists ? { id: snap.id, ...snap.data() } : null;
+  }
+
+  async incrementOtpAttempts(email) {
+    const ref = this.col.otp.doc(docKeyForEmail(email));
+    await ref.update({ attempts: FieldValue.increment(1) });
+  }
+
+  async markOtpUsed(email) {
+    await this.col.otp.doc(docKeyForEmail(email)).update({
+      usedAt: new Date().toISOString()
+    });
+  }
+
+  async createSession(sessionData) {
+    const id = sessionData.tokenHash;
+    const record = {
+      ...sessionData,
+      revokedAt: null,
+      createdAt: new Date().toISOString()
+    };
+    await this.col.sessions.doc(id).set(record);
+    return { id, ...record };
+  }
+
+  async getActiveSession(tokenHash) {
+    const snap = await this.col.sessions.doc(tokenHash).get();
+    if (!snap.exists) return null;
+    const data = snap.data();
+    if (data.revokedAt) return null;
+    if (new Date(data.expiresAt).getTime() <= Date.now()) return null;
+    return { id: snap.id, ...data };
+  }
+
+  async updateSessionEmployeeName(tokenHash, name) {
+    await this.col.sessions.doc(tokenHash).update({ employeeName: name });
+  }
+
+  async revokeSession(tokenHash) {
+    const ref = this.col.sessions.doc(tokenHash);
+    const snap = await ref.get();
+    if (!snap.exists) return false;
+    await ref.update({ revokedAt: new Date().toISOString() });
+    return true;
+  }
+
+  async getCategories() {
+    await this.ensureSeedCategories();
+    const snap = await this.col.categories.orderBy("displayOrder", "asc").get();
+    return snap.docs.map((d) => ({ slug: d.id, ...d.data() }));
+  }
+
+  async getCategoriesWithCounts() {
+    const [categories, blogsSnap] = await Promise.all([
+      this.getCategories(),
+      this.col.blogs.where("status", "==", "PUBLISHED").get()
+    ]);
+    const counts = new Map();
+    for (const d of blogsSnap.docs) {
+      const slug = d.data().categorySlug;
+      counts.set(slug, (counts.get(slug) || 0) + 1);
+    }
+    return categories.map((c) => ({
+      slug: c.slug,
+      name: c.name,
+      published_count: counts.get(c.slug) || 0
+    }));
+  }
+
+  async createBlog(blog) {
+    await this.col.blogs.doc(blog.blogId).set(blog);
+    return blog;
+  }
+
+  async addBlogImages(images) {
+    const batch = this.fs.batch();
+    for (const img of images) {
+      batch.set(this.col.images.doc(img.imageId), img);
+    }
+    await batch.commit();
+  }
+
+  async saveImageBlob(blob) {
+    await this.col.blobs.doc(blob.imageId).set({
+      ...blob,
+      createdAt: new Date().toISOString()
+    });
+  }
+
+  async getImageBlob(imageId) {
+    const snap = await this.col.blobs.doc(imageId).get();
+    return snap.exists ? snap.data() : null;
+  }
+
+  async listBlogs(opts) {
+    const snap = await this.col.blogs.where("status", "==", "PUBLISHED").get();
+    const all = snap.docs.map((d) => d.data());
+    return filterAndPaginateBlogs(all, opts);
+  }
+
+  async getBlogBySlug(slug) {
+    const snap = await this.col.blogs.where("slug", "==", slug).where("status", "==", "PUBLISHED").limit(1).get();
+    if (snap.empty) return null;
+    const blog = snap.docs[0].data();
+
+    const [imgSnap, relSnap] = await Promise.all([
+      this.col.images.where("blogId", "==", blog.blogId).get(),
+      this.col.blogs.where("status", "==", "PUBLISHED").get()
+    ]);
+
+    const images = imgSnap.docs
+      .map((d) => d.data())
+      .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
+
+    const related = relSnap.docs
+      .map((d) => d.data())
+      .filter((b) => b.blogId !== blog.blogId)
+      .sort((a, b) => {
+        const sameCatA = a.categorySlug === blog.categorySlug ? 1 : 0;
+        const sameCatB = b.categorySlug === blog.categorySlug ? 1 : 0;
+        if (sameCatA !== sameCatB) return sameCatB - sameCatA;
+        return String(b.publishedAt || "").localeCompare(String(a.publishedAt || ""));
+      })
+      .slice(0, 3);
+
+    return { ...blog, images, related };
+  }
+
+  async getBlogById(blogId) {
+    const snap = await this.col.blogs.doc(blogId).get();
+    return snap.exists ? snap.data() : null;
+  }
+
+  async listComments({ blogId, page, limit }) {
+    const snap = await this.col.comments.where("blogId", "==", blogId).get();
+    const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    return buildThreadedComments(all, { page, limit });
+  }
+
+  async getCommentById(commentId) {
+    const snap = await this.col.comments.doc(commentId).get();
+    return snap.exists ? { id: snap.id, ...snap.data() } : null;
+  }
+
+  async findCommentByRequestId(clientRequestId, employeeId) {
+    if (!clientRequestId) return null;
+    const snap = await this.col.comments
+      .where("clientRequestId", "==", clientRequestId)
+      .where("employeeId", "==", employeeId)
+      .limit(1)
+      .get();
+    return snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
+  }
+
+  async createComment(comment) {
+    const id = generateId("cmt");
+    const now = new Date().toISOString();
+    const record = {
+      ...comment,
+      deleted: false,
+      createdAt: now,
+      updatedAt: now
+    };
+    await this.col.comments.doc(id).set(record);
+    return { id, ...record };
+  }
+
+  async updateComment(commentId, { content }) {
+    const updatedAt = new Date().toISOString();
+    await this.col.comments.doc(commentId).update({ content, updatedAt });
+    const snap = await this.col.comments.doc(commentId).get();
+    return { id: snap.id, ...snap.data() };
+  }
+
+  async deleteComment(commentId) {
+    const repliesSnap = await this.col.comments.where("parentId", "==", commentId).limit(1).get();
+    if (!repliesSnap.empty) {
+      await this.col.comments.doc(commentId).update({
+        deleted: true,
+        content: "",
+        updatedAt: new Date().toISOString()
+      });
+      return { mode: "soft" };
+    }
+    await this.col.comments.doc(commentId).delete();
+    return { mode: "hard" };
+  }
+
+  async reportComment({ commentId, blogId, reporterEmployeeId, reporterEmail, reason }) {
+    const reportId = `${commentId}_${reporterEmployeeId}`;
+    const ref = this.col.reports.doc(reportId);
+    const snap = await ref.get();
+    if (snap.exists) return { duplicate: true, id: reportId };
+    await ref.set({
+      commentId,
+      blogId,
+      reporterEmployeeId,
+      reporterEmail,
+      reason,
+      createdAt: new Date().toISOString()
+    });
+    return { duplicate: false, id: reportId };
+  }
+
+  async logEmail(entry) {
+    await this.col.emails.doc(generateId("mail")).set({
+      ...entry,
+      loggedAt: new Date().toISOString()
+    });
   }
 }
 
 /**
- * Generates next sequential unique Blog ID (BLOG-1001, BLOG-1002, ...).
- * Must be called inside a transaction for concurrency safety.
+ * In-memory repository strictly for automated unit/integration tests (DB_BACKEND=memory).
+ * Mirrors FirestoreRepository semantics identically so tests exercise every business/security rule.
  */
-function allocateBlogId(db) {
-  const row = db.prepare("SELECT next_value FROM blog_id_sequence WHERE id = 1").get();
-  const current = row ? row.next_value : 1001;
-  db.prepare("UPDATE blog_id_sequence SET next_value = ? WHERE id = 1").run(current + 1);
-  return `BLOG-${current}`;
+class MemoryRepository {
+  constructor() {
+    this.seq = 1000;
+    this.employees = new Map();
+    this.otp = new Map();
+    this.sessions = new Map();
+    this.categories = DEFAULT_CATEGORIES.map((c, idx) => ({ ...c, displayOrder: idx }));
+    this.blogs = new Map();
+    this.images = new Map();
+    this.blobs = new Map();
+    this.comments = new Map();
+    this.reports = new Map();
+    this.emails = [];
+  }
+
+  async ensureSeedCategories() {}
+
+  async nextBlogId() {
+    this.seq += 1;
+    return `BLOG-${this.seq}`;
+  }
+
+  async getEmployeeByEmail(email) {
+    const id = docKeyForEmail(email);
+    return this.employees.get(id) || null;
+  }
+
+  async getEmployeeById(id) {
+    return this.employees.get(id) || null;
+  }
+
+  async upsertEmployee({ email, name }) {
+    const norm = normalizeEmail(email);
+    const id = docKeyForEmail(norm);
+    const now = new Date().toISOString();
+    const prev = this.employees.get(id);
+    if (prev) {
+      const updated = {
+        ...prev,
+        name: name && name.trim() ? name.trim() : prev.name || norm.split("@")[0],
+        lastVerifiedAt: now,
+        updatedAt: now
+      };
+      this.employees.set(id, updated);
+      return updated;
+    }
+    const created = {
+      id,
+      email: norm,
+      firebaseUid: id,
+      name: (name && name.trim()) || "",
+      domain: norm.split("@")[1] || "",
+      isVerified: true,
+      createdAt: now,
+      lastVerifiedAt: now,
+      updatedAt: now
+    };
+    this.employees.set(id, created);
+    return created;
+  }
+
+  async updateEmployeeName(employeeId, name) {
+    const prev = this.employees.get(employeeId);
+    if (!prev) return;
+    this.employees.set(employeeId, {
+      ...prev,
+      name: String(name || "").trim().slice(0, 100),
+      updatedAt: new Date().toISOString()
+    });
+  }
+
+  async saveOtpChallenge({ email, otpHash, expiresAt, lastSentAt }) {
+    const id = docKeyForEmail(email);
+    this.otp.set(id, {
+      id,
+      email: normalizeEmail(email),
+      otpHash,
+      attempts: 0,
+      usedAt: null,
+      expiresAt,
+      lastSentAt,
+      createdAt: new Date().toISOString()
+    });
+  }
+
+  async getOtpChallenge(email) {
+    return this.otp.get(docKeyForEmail(email)) || null;
+  }
+
+  async incrementOtpAttempts(email) {
+    const rec = this.otp.get(docKeyForEmail(email));
+    if (rec) rec.attempts += 1;
+  }
+
+  async markOtpUsed(email) {
+    const rec = this.otp.get(docKeyForEmail(email));
+    if (rec) rec.usedAt = new Date().toISOString();
+  }
+
+  async createSession(sessionData) {
+    const record = { ...sessionData, id: sessionData.tokenHash, revokedAt: null, createdAt: new Date().toISOString() };
+    this.sessions.set(record.id, record);
+    return record;
+  }
+
+  async getActiveSession(tokenHash) {
+    const rec = this.sessions.get(tokenHash);
+    if (!rec || rec.revokedAt) return null;
+    if (new Date(rec.expiresAt).getTime() <= Date.now()) return null;
+    return rec;
+  }
+
+  async updateSessionEmployeeName(tokenHash, name) {
+    const rec = this.sessions.get(tokenHash);
+    if (rec) rec.employeeName = name;
+  }
+
+  async revokeSession(tokenHash) {
+    const rec = this.sessions.get(tokenHash);
+    if (!rec) return false;
+    rec.revokedAt = new Date().toISOString();
+    return true;
+  }
+
+  async getCategories() {
+    return this.categories;
+  }
+
+  async getCategoriesWithCounts() {
+    const counts = new Map();
+    for (const b of this.blogs.values()) {
+      if (b.status === "PUBLISHED") counts.set(b.categorySlug, (counts.get(b.categorySlug) || 0) + 1);
+    }
+    return this.categories.map((c) => ({ slug: c.slug, name: c.name, published_count: counts.get(c.slug) || 0 }));
+  }
+
+  async createBlog(blog) {
+    this.blogs.set(blog.blogId, blog);
+    return blog;
+  }
+
+  async addBlogImages(images) {
+    for (const img of images) this.images.set(img.imageId, img);
+  }
+
+  async saveImageBlob(blob) {
+    this.blobs.set(blob.imageId, { ...blob, createdAt: new Date().toISOString() });
+  }
+
+  async getImageBlob(imageId) {
+    return this.blobs.get(imageId) || null;
+  }
+
+  async listBlogs(opts) {
+    return filterAndPaginateBlogs([...this.blogs.values()], opts);
+  }
+
+  async getBlogBySlug(slug) {
+    const blog = [...this.blogs.values()].find((b) => b.slug === slug && b.status === "PUBLISHED");
+    if (!blog) return null;
+    const images = [...this.images.values()]
+      .filter((i) => i.blogId === blog.blogId)
+      .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
+    const related = [...this.blogs.values()]
+      .filter((b) => b.status === "PUBLISHED" && b.blogId !== blog.blogId)
+      .sort((a, b) => {
+        const sa = a.categorySlug === blog.categorySlug ? 1 : 0;
+        const sb = b.categorySlug === blog.categorySlug ? 1 : 0;
+        if (sa !== sb) return sb - sa;
+        return String(b.publishedAt || "").localeCompare(String(a.publishedAt || ""));
+      })
+      .slice(0, 3);
+    return { ...blog, images, related };
+  }
+
+  async getBlogById(blogId) {
+    return this.blogs.get(blogId) || null;
+  }
+
+  async listComments({ blogId, page, limit }) {
+    const all = [...this.comments.values()].filter((c) => c.blogId === blogId);
+    return buildThreadedComments(all, { page, limit });
+  }
+
+  async getCommentById(commentId) {
+    return this.comments.get(commentId) || null;
+  }
+
+  async findCommentByRequestId(clientRequestId, employeeId) {
+    if (!clientRequestId) return null;
+    return (
+      [...this.comments.values()].find(
+        (c) => c.clientRequestId === clientRequestId && c.employeeId === employeeId
+      ) || null
+    );
+  }
+
+  async createComment(comment) {
+    const id = generateId("cmt");
+    const now = new Date().toISOString();
+    const record = { ...comment, id, deleted: false, createdAt: now, updatedAt: now };
+    this.comments.set(id, record);
+    return record;
+  }
+
+  async updateComment(commentId, { content }) {
+    const prev = this.comments.get(commentId);
+    if (!prev) return null;
+    const next = { ...prev, content, updatedAt: new Date().toISOString() };
+    this.comments.set(commentId, next);
+    return next;
+  }
+
+  async deleteComment(commentId) {
+    const hasReplies = [...this.comments.values()].some((c) => c.parentId === commentId);
+    if (hasReplies) {
+      const prev = this.comments.get(commentId);
+      this.comments.set(commentId, { ...prev, deleted: true, content: "", updatedAt: new Date().toISOString() });
+      return { mode: "soft" };
+    }
+    this.comments.delete(commentId);
+    return { mode: "hard" };
+  }
+
+  async reportComment({ commentId, blogId, reporterEmployeeId, reporterEmail, reason }) {
+    const reportId = `${commentId}_${reporterEmployeeId}`;
+    if (this.reports.has(reportId)) return { duplicate: true, id: reportId };
+    this.reports.set(reportId, {
+      id: reportId,
+      commentId,
+      blogId,
+      reporterEmployeeId,
+      reporterEmail,
+      reason,
+      createdAt: new Date().toISOString()
+    });
+    return { duplicate: false, id: reportId };
+  }
+
+  async logEmail(entry) {
+    this.emails.push({ ...entry, loggedAt: new Date().toISOString() });
+  }
 }
 
 module.exports = {
-  openDatabase,
-  runMigrations,
-  withTransaction,
-  allocateBlogId
+  DEFAULT_CATEGORIES,
+  FirestoreRepository,
+  MemoryRepository
 };

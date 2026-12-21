@@ -1,751 +1,929 @@
 "use strict";
 
 const fs = require("node:fs");
-const http = require("node:http");
 const path = require("node:path");
-const { openDatabase, withTransaction, allocateBlogId } = require("./lib/db");
+const express = require("express");
+const cors = require("cors");
+const cookieParser = require("cookie-parser");
+const helmet = require("helmet");
+const multer = require("multer");
+
+const { loadConfig } = require("./lib/config");
+const { FirestoreRepository, MemoryRepository } = require("./lib/db");
+const { initFirebaseAdmin, createEmployeeCustomToken } = require("./lib/firebase");
+const { ResendMailer } = require("./lib/mailer");
+const { createStorage } = require("./lib/storage");
 const {
   normalizeEmail,
-  isAllowedDomain,
-  verifyWebhookSecret,
-  createRateLimiter,
-  parseModerationCommand,
+  isAllowedCompanyEmail,
+  generateOtpCode,
+  hashOtp,
+  constantTimeHexEqual,
+  generateSessionToken,
+  hashSessionToken,
+  slugify,
   escapeHtml,
-  stripAllHtml,
-  sanitizeArticleHtml,
-  makeSlug,
-  makeExcerpt
+  plainTextToSafeHtml,
+  sanitizeHtmlAllowlist,
+  makeExcerpt,
+  detectImageType,
+  SlidingWindowRateLimiter
 } = require("./lib/security");
-const { decodeAndValidateImage, createStorage } = require("./lib/storage");
-const { createMailer } = require("./lib/mailer");
 
-const STATIC_MIME = {
-  ".html": "text/html; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".xml": "application/xml; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
-  ".ico": "image/x-icon",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-  ".ttf": "font/ttf"
-};
-
-const BLOCKED_PREFIXES = ["/server", "/data", "/.git", "/.env", "/node_modules", "/package.json"];
-
-function getClientIp(req) {
-  const fwd = req.headers["x-forwarded-for"];
-  if (typeof fwd === "string" && fwd.trim()) {
-    return fwd.split(",")[0].trim();
-  }
-  return req.socket?.remoteAddress || "unknown";
+function formatBlogPublic(b) {
+  return {
+    blog_id: b.blogId,
+    slug: b.slug,
+    title: b.title,
+    category: b.category,
+    category_slug: b.categorySlug,
+    excerpt: b.excerpt,
+    author_name: b.authorName,
+    cover_image_url: b.coverImageUrl || null,
+    status: b.status,
+    published_at: b.publishedAt,
+    created_at: b.createdAt
+  };
 }
 
-function sendJson(res, statusCode, payload, extraHeaders = {}) {
-  const body = JSON.stringify(payload);
-  res.writeHead(statusCode, {
-    "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "strict-origin-when-cross-origin",
-    ...extraHeaders
+function createApp(options = {}) {
+  const config = options.config || loadConfig();
+  if (config.isProd && !config.otpSecret) {
+    throw new Error("OTP_HMAC_SECRET must be set in production.");
+  }
+
+  let db = options.db || null;
+  let firebaseAuth = options.firebaseAuth || null;
+
+  if (!db) {
+    if (config.dbBackend === "memory") {
+      db = new MemoryRepository();
+    } else {
+      const fb = initFirebaseAdmin(config);
+      db = new FirestoreRepository(fb.firestore);
+      firebaseAuth = fb.auth;
+    }
+  }
+
+  const storage = options.storage || createStorage(config, db);
+  const mailer = options.mailer || new ResendMailer(config, db);
+  const limiter = new SlidingWindowRateLimiter();
+
+  const app = express();
+  app.disable("x-powered-by");
+  app.set("trust proxy", 1);
+
+  // Security headers (allows site's existing Bootstrap/FA/Fonts CDNs & inline SVG favicon)
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+      contentSecurityPolicy: false
+    })
+  );
+
+  // CORS with credentials strictly for allowlisted origins
+  const allowedOriginSet = new Set(config.corsAllowedOrigins.map((o) => o.replace(/\/+$/, "")));
+  app.use(
+    cors({
+      origin(origin, cb) {
+        if (!origin) return cb(null, true);
+        const clean = origin.replace(/\/+$/, "");
+        if (allowedOriginSet.has(clean)) return cb(null, true);
+        return cb(null, false);
+      },
+      credentials: true,
+      methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "X-Abhilekh-CSRF"]
+    })
+  );
+
+  app.use(cookieParser());
+  app.use(express.json({ limit: "256kb" }));
+
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+      files: config.maxImagesPerPost,
+      fileSize: config.maxImageBytes
+    }
   });
-  res.end(body);
-}
 
-function readJsonBody(req, maxBytes = 35 * 1024 * 1024) {
-  return new Promise((resolve, reject) => {
-    let total = 0;
-    const chunks = [];
-    req.on("data", (chunk) => {
-      total += chunk.length;
-      if (total > maxBytes) {
-        reject(Object.assign(new Error("Request payload exceeds maximum allowed size."), { statusCode: 413 }));
-        req.destroy();
-        return;
-      }
-      chunks.push(chunk);
+  function cookieOptions(maxAgeMs = config.sessionTtlMs) {
+    const opts = {
+      httpOnly: true,
+      secure: config.cookieSecure,
+      sameSite: config.cookieSameSite,
+      path: "/",
+      maxAge: maxAgeMs
+    };
+    return opts;
+  }
+
+  function clearSessionCookie(res) {
+    res.clearCookie(config.sessionCookieName, {
+      httpOnly: true,
+      secure: config.cookieSecure,
+      sameSite: config.cookieSameSite,
+      path: "/"
     });
-    req.on("end", () => {
-      const raw = Buffer.concat(chunks).toString("utf8").trim();
-      if (!raw) return resolve({});
-      try {
-        resolve(JSON.parse(raw));
-      } catch {
-        reject(Object.assign(new Error("Invalid JSON request body."), { statusCode: 400 }));
+  }
+
+  function getClientIp(req) {
+    return req.ip || req.socket?.remoteAddress || "unknown";
+  }
+
+  function requireCsrf(req, res, next) {
+    const method = req.method.toUpperCase();
+    if (method === "GET" || method === "HEAD" || method === "OPTIONS") return next();
+
+    const origin = req.get("origin");
+    if (origin) {
+      const clean = origin.replace(/\/+$/, "");
+      const selfOrigin = `${req.protocol}://${req.get("host")}`.replace(/\/+$/, "");
+      if (clean !== selfOrigin && !allowedOriginSet.has(clean)) {
+        return res.status(403).json({ error: "Cross-origin request blocked." });
       }
+    }
+
+    if (req.get("x-abhilekh-csrf") !== "1") {
+      return res.status(403).json({ error: "Missing CSRF protection header." });
+    }
+    return next();
+  }
+
+  async function attachSession(req, _res, next) {
+    try {
+      const rawToken = req.cookies?.[config.sessionCookieName];
+      if (!rawToken || typeof rawToken !== "string" || rawToken.length < 20) {
+        req.session = null;
+        return next();
+      }
+      const tokenHash = hashSessionToken(rawToken);
+      const session = await db.getActiveSession(tokenHash);
+      req.session = session ? { ...session, tokenHash } : null;
+      return next();
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  function requireAuth(req, res, next) {
+    if (!req.session) {
+      return res.status(401).json({
+        error: "Company email verification is required to perform this action.",
+        code: "AUTH_REQUIRED"
+      });
+    }
+    return next();
+  }
+
+  app.use("/api", attachSession);
+
+  // =========================================================================
+  // Health Check
+  // =========================================================================
+  app.get("/api/health", (_req, res) => {
+    res.json({
+      ok: true,
+      service: "abhilekh-blog-api",
+      backend: config.dbBackend,
+      mailMode: config.mailMode
     });
-    req.on("error", reject);
   });
-}
 
-function applyCors(req, res, config) {
-  const origin = req.headers.origin;
-  if (!origin) return;
-  if (config.corsAllowedOrigins.includes("*") || config.corsAllowedOrigins.includes(origin)) {
-    res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Vary", "Origin");
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Webhook-Secret");
-  }
-}
-
-function createApp(config) {
-  const db = openDatabase(config.databasePath);
-  const storage = createStorage(config);
-  const mailer = createMailer(db, config);
-
-  // Ensure the designated administrator is always authorised to submit on a fresh DB
-  if (config.adminEmail) {
-    db.prepare(
-      `INSERT OR IGNORE INTO authorised_blog_senders (email, employee_name, is_active)
-       VALUES (?, ?, 1)`
-    ).run(config.adminEmail, "Administrator");
-  }
-
-  const allowPublic = createRateLimiter({ windowMs: config.rateLimitWindowMs, max: config.rateLimitPublicMax });
-  const allowWebhook = createRateLimiter({ windowMs: config.rateLimitWindowMs, max: config.rateLimitWebhookMax });
-
-  function resolveCategory(rawCategory) {
-    const candidate = String(rawCategory || "").trim();
-    if (candidate) {
-      const row = db
-        .prepare("SELECT name FROM blog_categories WHERE is_active = 1 AND (LOWER(name) = LOWER(?) OR LOWER(slug) = LOWER(?))")
-        .get(candidate, candidate);
-      if (row) return row.name;
-    }
-    return "Announcements";
-  }
-
-  function serveStaticFile(res, filePath, contentTypeOverride) {
-    const ext = path.extname(filePath).toLowerCase();
-    const contentType = contentTypeOverride || STATIC_MIME[ext] || "application/octet-stream";
-    const data = fs.readFileSync(filePath);
-    res.writeHead(200, {
-      "Content-Type": contentType,
-      "X-Content-Type-Options": "nosniff",
-      "Referrer-Policy": "strict-origin-when-cross-origin",
-      "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=3600"
-    });
-    res.end(data);
-  }
-
-  function injectArticleSeoMeta(html, article) {
-    const title = `${article.title} — Blogs & Updates | Abhilekh`;
-    const desc = article.excerpt || "Published article on Abhilekh Design & Build knowledge repository.";
-    const url = `${config.siteBaseUrl}/learning/blogs/${encodeURIComponent(article.slug)}`;
-    const ogImage = article.cover_image_url
-      ? article.cover_image_url.startsWith("http")
-        ? article.cover_image_url
-        : `${config.siteBaseUrl}${article.cover_image_url.startsWith("/") ? "" : "/"}${article.cover_image_url}`
-      : `${config.siteBaseUrl}/img/carousel-1.jpg`;
-
-    return html
-      .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`)
-      .replace(
-        /<meta\s+name="description"\s+content="[^"]*">/i,
-        `<meta name="description" content="${escapeHtml(desc)}">`
-      )
-      .replace(
-        /<meta\s+property="og:title"\s+content="[^"]*">/i,
-        `<meta property="og:title" content="${escapeHtml(title)}">`
-      )
-      .replace(
-        /<meta\s+property="og:description"\s+content="[^"]*">/i,
-        `<meta property="og:description" content="${escapeHtml(desc)}">`
-      )
-      .replace(
-        /<meta\s+property="og:image"\s+content="[^"]*">/i,
-        `<meta property="og:image" content="${escapeHtml(ogImage)}">`
-      )
-      .replace(
-        /<meta\s+property="og:url"\s+content="[^"]*">/i,
-        `<meta property="og:url" content="${escapeHtml(url)}">`
-      );
-  }
-
-  async function handleEmailSubmit(req, res) {
-    if (!verifyWebhookSecret(req, config.webhookSecret)) {
-      return sendJson(res, 401, { success: false, error: "Unauthorized webhook request." });
-    }
-    if (!allowWebhook(`submit:${getClientIp(req)}`)) {
-      return sendJson(res, 429, { success: false, error: "Too many submission requests. Please retry later." });
-    }
-
-    const body = await readJsonBody(req);
-    const rawSender = body.sender_email || "";
-    const senderEmail = normalizeEmail(rawSender);
-    const subject = String(body.subject || "").trim();
-
-    if (!senderEmail) {
-      return sendJson(res, 400, { success: false, error: "A valid sender_email is required." });
-    }
-
-    if (!isAllowedDomain(senderEmail, config.allowedEmailDomain)) {
-      const reason = `Only company email addresses ending in @${config.allowedEmailDomain} are accepted.`;
-      await mailer.sendErrorAck({ to: senderEmail, subject, reason });
-      return sendJson(res, 403, { success: false, error: reason });
-    }
-
-    const authorizedSender = db
-      .prepare("SELECT email, employee_name FROM authorised_blog_senders WHERE email = ? AND is_active = 1")
-      .get(senderEmail);
-
-    if (!authorizedSender) {
-      const reason = "Your email address is not on the authorised Abhilekh blog senders list. Please contact the administrator.";
-      await mailer.sendErrorAck({ to: senderEmail, subject, reason });
-      return sendJson(res, 403, { success: false, error: reason });
-    }
-
-    const prefixMatch = subject.match(/^BLOG\s*:\s*(.+)$/i);
-    if (!prefixMatch || !prefixMatch[1].trim()) {
-      const reason = 'Email subject must start with "BLOG: " followed by the article title.';
-      await mailer.sendErrorAck({ to: senderEmail, subject, reason });
-      return sendJson(res, 400, { success: false, error: reason });
-    }
-    const title = prefixMatch[1].trim().slice(0, 180);
-
-    const rawContent = String(body.content || "").trim();
-    const contentHtml = sanitizeArticleHtml(rawContent);
-    const contentPlain = stripAllHtml(contentHtml);
-    if (contentPlain.length < 10) {
-      const reason = "Email body must contain the article content (at least 10 characters).";
-      await mailer.sendErrorAck({ to: senderEmail, subject, reason });
-      return sendJson(res, 400, { success: false, error: reason });
-    }
-
-    const submissionReference = body.submission_reference
-      ? String(body.submission_reference).trim().slice(0, 180)
-      : null;
-
-    if (submissionReference) {
-      const existing = db
-        .prepare("SELECT blog_id, status FROM blogs WHERE submission_reference = ?")
-        .get(submissionReference);
-      if (existing) {
-        return sendJson(res, 409, {
-          success: false,
-          error: "Duplicate submission detected.",
-          blog_id: existing.blog_id,
-          status: existing.status
+  // =========================================================================
+  // OTP Authentication & 15-Day Server-Managed Sessions
+  // =========================================================================
+  app.post("/api/auth/request-otp", requireCsrf, async (req, res) => {
+    try {
+      const email = normalizeEmail(req.body?.email);
+      if (!isAllowedCompanyEmail(email, config.allowedEmailDomain)) {
+        return res.status(400).json({
+          error: `Only valid @${config.allowedEmailDomain} company email addresses are permitted.`
         });
       }
-    }
 
-    const rawAttachments = Array.isArray(body.attachments) ? body.attachments : [];
-    if (rawAttachments.length > config.maxImagesPerBlog) {
-      const reason = `Too many attachments (${rawAttachments.length}). Maximum allowed is ${config.maxImagesPerBlog}.`;
-      await mailer.sendErrorAck({ to: senderEmail, subject, reason });
-      return sendJson(res, 400, { success: false, error: reason });
-    }
-
-    let validatedImages = [];
-    try {
-      validatedImages = rawAttachments.map((att) => decodeAndValidateImage(att, config.maxImageSizeBytes));
-    } catch (err) {
-      await mailer.sendErrorAck({ to: senderEmail, subject, reason: err.message });
-      return sendJson(res, 400, { success: false, error: err.message });
-    }
-
-    const authorName =
-      String(body.author_name || "").trim().slice(0, 120) ||
-      authorizedSender.employee_name ||
-      senderEmail.split("@")[0].replace(/[._-]+/g, " ");
-    const category = resolveCategory(body.category);
-    const excerpt = makeExcerpt(contentPlain);
-    const submittedAt = new Date().toISOString();
-
-    // Allocate Blog ID and store files before DB commit; clean up on rollback
-    let blogId = null;
-    const savedFiles = [];
-    try {
-      blogId = withTransaction(db, () => allocateBlogId(db));
-      const slug = makeSlug(title, blogId);
-
-      for (let i = 0; i < validatedImages.length; i += 1) {
-        const file = validatedImages[i];
-        const saved = await storage.saveImage({ blogId, file });
-        savedFiles.push({ file, saved, order: i });
+      const ip = getClientIp(req);
+      const ipLimit = limiter.check(`otp_req_ip:${ip}`, 15, 15 * 60 * 1000);
+      if (!ipLimit.allowed) {
+        return res.status(429).json({
+          error: "Too many OTP requests from this network. Please wait before trying again.",
+          retryAfterSeconds: ipLimit.retryAfterSeconds
+        });
       }
 
-      const coverImageUrl = savedFiles.length ? savedFiles[0].saved.imageUrl : null;
+      const emailLimit = limiter.check(`otp_req_email:${email}`, 6, 15 * 60 * 1000);
+      if (!emailLimit.allowed) {
+        return res.status(429).json({
+          error: "Too many verification codes requested for this email. Please wait before retrying.",
+          retryAfterSeconds: emailLimit.retryAfterSeconds
+        });
+      }
 
-      withTransaction(db, () => {
-        db.prepare(
-          `INSERT INTO blogs
-            (blog_id, title, slug, content, content_html, excerpt, author_name, author_email,
-             category, cover_image_url, status, submission_reference, submitted_at, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_APPROVAL', ?, ?, ?, ?)`
-        ).run(
+      const existing = await db.getOtpChallenge(email);
+      if (existing && existing.lastSentAt) {
+        const elapsedMs = Date.now() - new Date(existing.lastSentAt).getTime();
+        const cooldownMs = config.otpResendCooldownSeconds * 1000;
+        if (elapsedMs < cooldownMs) {
+          const retryAfterSeconds = Math.max(1, Math.ceil((cooldownMs - elapsedMs) / 1000));
+          return res.status(429).json({
+            error: `Please wait ${retryAfterSeconds} seconds before requesting another OTP.`,
+            retryAfterSeconds
+          });
+        }
+      }
+
+      const otp = generateOtpCode();
+      const otpHash = hashOtp(email, otp, config.otpSecret);
+      const nowIso = new Date().toISOString();
+      const expiresAt = new Date(Date.now() + config.otpExpirySeconds * 1000).toISOString();
+
+      await db.saveOtpChallenge({
+        email,
+        otpHash,
+        expiresAt,
+        lastSentAt: nowIso
+      });
+
+      const sendResult = await mailer.sendOtpEmail({
+        to: email,
+        otp,
+        expiryMinutes: Math.round(config.otpExpirySeconds / 60)
+      });
+
+      if (!sendResult.ok) {
+        return res.status(503).json({
+          error:
+            config.mailMode === "disabled"
+              ? "Email delivery is not configured yet on the server (set RESEND_API_KEY and MAIL_MODE=resend)."
+              : "Failed to deliver verification email. Please try again shortly."
+        });
+      }
+
+      // Strictly NEVER return OTP code in response
+      return res.json({
+        ok: true,
+        message: `A 6-digit verification code has been sent to ${email}.`,
+        expiresInSeconds: config.otpExpirySeconds,
+        cooldownSeconds: config.otpResendCooldownSeconds
+      });
+    } catch (err) {
+      console.error("[OTP Request Error]", err?.message || err);
+      return res.status(500).json({ error: "Unable to process verification request." });
+    }
+  });
+
+  app.post("/api/auth/verify-otp", requireCsrf, async (req, res) => {
+    try {
+      const email = normalizeEmail(req.body?.email);
+      const otp = String(req.body?.otp || "").trim();
+
+      if (!isAllowedCompanyEmail(email, config.allowedEmailDomain)) {
+        return res.status(400).json({ error: `Only @${config.allowedEmailDomain} emails are allowed.` });
+      }
+      if (!/^\d{6}$/.test(otp)) {
+        return res.status(400).json({ error: "Please enter a valid 6-digit numeric OTP." });
+      }
+
+      const ip = getClientIp(req);
+      const ipLimit = limiter.check(`otp_ver_ip:${ip}`, 25, 15 * 60 * 1000);
+      if (!ipLimit.allowed) {
+        return res.status(429).json({
+          error: "Too many verification attempts. Please try again later.",
+          retryAfterSeconds: ipLimit.retryAfterSeconds
+        });
+      }
+
+      const challenge = await db.getOtpChallenge(email);
+      if (!challenge) {
+        return res.status(400).json({ error: "No active verification code found. Please request a new OTP." });
+      }
+      if (challenge.usedAt) {
+        return res.status(400).json({ error: "This verification code has already been used. Please request a new OTP." });
+      }
+      if (new Date(challenge.expiresAt).getTime() <= Date.now()) {
+        return res.status(400).json({ error: "This verification code has expired. Please request a new OTP." });
+      }
+      if (Number(challenge.attempts || 0) >= config.otpMaxAttempts) {
+        return res.status(429).json({
+          error: "Maximum incorrect attempts reached. Please request a new OTP."
+        });
+      }
+
+      const candidateHash = hashOtp(email, otp, config.otpSecret);
+      if (!constantTimeHexEqual(challenge.otpHash, candidateHash)) {
+        await db.incrementOtpAttempts(email);
+        const remaining = Math.max(0, config.otpMaxAttempts - (Number(challenge.attempts || 0) + 1));
+        return res.status(400).json({
+          error:
+            remaining > 0
+              ? `Incorrect verification code. ${remaining} attempt${remaining === 1 ? "" : "s"} remaining.`
+              : "Maximum incorrect attempts reached. Please request a new OTP."
+        });
+      }
+
+      // Single-use invalidation
+      await db.markOtpUsed(email);
+
+      const employee = await db.upsertEmployee({ email });
+
+      // Mint Firebase Custom Token when Firebase Admin Auth is available
+      let firebaseCustomToken = null;
+      if (firebaseAuth) {
+        try {
+          firebaseCustomToken = await createEmployeeCustomToken(firebaseAuth, employee, config.allowedEmailDomain);
+        } catch (err) {
+          console.warn("[Firebase Custom Token Warning]", err?.message || err);
+        }
+      }
+
+      // Create server-managed 15-day session cookie (NOT localStorage, NOT 14-day Firebase cookie)
+      const rawSessionToken = generateSessionToken();
+      const tokenHash = hashSessionToken(rawSessionToken);
+      const expiresAt = new Date(Date.now() + config.sessionTtlMs).toISOString();
+
+      await db.createSession({
+        tokenHash,
+        employeeId: employee.id,
+        email: employee.email,
+        employeeName: employee.name || "",
+        firebaseUid: employee.firebaseUid,
+        expiresAt,
+        userAgent: String(req.get("user-agent") || "").slice(0, 240)
+      });
+
+      res.cookie(config.sessionCookieName, rawSessionToken, cookieOptions());
+
+      return res.json({
+        ok: true,
+        authenticated: true,
+        employee: {
+          id: employee.id,
+          email: employee.email,
+          name: employee.name || "",
+          expiresAt
+        },
+        // Optional Firebase Custom Token proof (session persistence itself is strictly the HttpOnly cookie)
+        firebaseCustomToken
+      });
+    } catch (err) {
+      console.error("[OTP Verify Error]", err?.message || err);
+      return res.status(500).json({ error: "Unable to verify code right now." });
+    }
+  });
+
+  app.get("/api/auth/me", (req, res) => {
+    if (!req.session) {
+      return res.json({ authenticated: false, employee: null });
+    }
+    return res.json({
+      authenticated: true,
+      employee: {
+        id: req.session.employeeId,
+        email: req.session.email,
+        name: req.session.employeeName || "",
+        expiresAt: req.session.expiresAt
+      }
+    });
+  });
+
+  app.post("/api/auth/logout", requireCsrf, async (req, res) => {
+    try {
+      if (req.session?.tokenHash) {
+        await db.revokeSession(req.session.tokenHash);
+      }
+      clearSessionCookie(res);
+      return res.json({ ok: true, authenticated: false });
+    } catch (err) {
+      console.error("[Logout Error]", err?.message || err);
+      clearSessionCookie(res);
+      return res.status(500).json({ error: "Unable to complete logout." });
+    }
+  });
+
+  // =========================================================================
+  // Public Blog Read APIs (NO AUTHENTICATION REQUIRED)
+  // =========================================================================
+  app.get("/api/blogs/categories", async (_req, res) => {
+    try {
+      const categories = await db.getCategoriesWithCounts();
+      return res.json({ categories });
+    } catch (err) {
+      console.error("[Categories Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to load blog categories." });
+    }
+  });
+
+  app.get("/api/blogs", async (req, res) => {
+    try {
+      const result = await db.listBlogs({
+        category: req.query.category,
+        search: req.query.search,
+        page: req.query.page,
+        limit: req.query.limit
+      });
+      return res.json({
+        items: result.items.map(formatBlogPublic),
+        featured: result.featured ? formatBlogPublic(result.featured) : null,
+        pagination: result.pagination
+      });
+    } catch (err) {
+      console.error("[List Blogs Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to load published blogs." });
+    }
+  });
+
+  app.get("/api/blogs/:slug", async (req, res) => {
+    try {
+      const slug = String(req.params.slug || "").trim().toLowerCase();
+      if (!slug || !/^[a-z0-9-]+$/.test(slug)) {
+        return res.status(400).json({ error: "Invalid article slug." });
+      }
+      const blog = await db.getBlogBySlug(slug);
+      if (!blog) return res.status(404).json({ error: "Article not found." });
+
+      return res.json({
+        article: {
+          ...formatBlogPublic(blog),
+          content_html: sanitizeHtmlAllowlist(blog.contentHtml),
+          content: blog.content,
+          images: (blog.images || []).map((img) => ({
+            image_id: img.imageId,
+            image_url: img.imageUrl,
+            image_filename: img.fileName,
+            image_caption: img.caption || "",
+            alt_text: img.altText || blog.title,
+            mime_type: img.mimeType,
+            display_order: img.displayOrder || 0
+          })),
+          related: (blog.related || []).map(formatBlogPublic)
+        }
+      });
+    } catch (err) {
+      console.error("[Get Blog Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to load article." });
+    }
+  });
+
+  app.get("/api/images/:imageId", async (req, res) => {
+    try {
+      const imageId = String(req.params.imageId || "").trim();
+      if (!/^img_[a-f0-9]{20}$/.test(imageId)) {
+        return res.status(404).json({ error: "Image not found." });
+      }
+      const img = await storage.getImage(imageId);
+      if (!img) return res.status(404).json({ error: "Image not found." });
+
+      res.setHeader("Content-Type", img.mimeType);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      return res.send(img.buffer);
+    } catch (err) {
+      console.error("[Image Serve Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to serve image." });
+    }
+  });
+
+  // =========================================================================
+  // Employee Blog Submission & Auto-Publishing (Auth + CSRF Required)
+  // =========================================================================
+  app.post(
+    "/api/blogs",
+    requireCsrf,
+    requireAuth,
+    (req, res, next) => {
+      upload.array("images", config.maxImagesPerPost)(req, res, (err) => {
+        if (!err) return next();
+        if (err instanceof multer.MulterError) {
+          if (err.code === "LIMIT_FILE_SIZE") {
+            return res.status(400).json({
+              error: `Each photograph must be ${Math.round(config.maxImageBytes / 1024)} KB or smaller after compression.`
+            });
+          }
+          if (err.code === "LIMIT_FILE_COUNT") {
+            return res.status(400).json({
+              error: `You can upload at most ${config.maxImagesPerPost} photographs per blog.`
+            });
+          }
+          return res.status(400).json({ error: err.message });
+        }
+        return next(err);
+      });
+    },
+    async (req, res) => {
+      try {
+        const rate = limiter.check(`blog_pub:${req.session.employeeId}`, 10, 60 * 60 * 1000);
+        if (!rate.allowed) {
+          return res.status(429).json({
+            error: "Publishing rate limit reached. Please try again later.",
+            retryAfterSeconds: rate.retryAfterSeconds
+          });
+        }
+
+        const employeeName = String(req.body?.employeeName || "").trim();
+        const title = String(req.body?.title || "").trim();
+        const categoryInput = String(req.body?.category || "").trim();
+        const shortDescription = String(req.body?.shortDescription || "").trim();
+        const content = String(req.body?.content || "").trim();
+        const files = Array.isArray(req.files) ? req.files : [];
+
+        if (employeeName.length < 2 || employeeName.length > 100) {
+          return res.status(400).json({ error: "Employee name must be between 2 and 100 characters." });
+        }
+        if (title.length < 5 || title.length > 160) {
+          return res.status(400).json({ error: "Blog title must be between 5 and 160 characters." });
+        }
+        if (shortDescription.length < 15 || shortDescription.length > 320) {
+          return res.status(400).json({ error: "Short description must be between 15 and 320 characters." });
+        }
+        if (content.length < 40 || content.length > 40000) {
+          return res.status(400).json({ error: "Full article content must be between 40 and 40,000 characters." });
+        }
+        if (files.length === 0) {
+          return res.status(400).json({ error: "Please upload at least one photograph for your blog article." });
+        }
+
+        const categories = await db.getCategories();
+        const matchedCat =
+          categories.find((c) => c.slug === categoryInput || c.name.toLowerCase() === categoryInput.toLowerCase()) ||
+          categories[0];
+
+        // Parse optional captions JSON array safely
+        let captions = [];
+        if (req.body?.captions) {
+          try {
+            const parsed = JSON.parse(String(req.body.captions));
+            if (Array.isArray(parsed)) captions = parsed.map((c) => String(c || "").trim().slice(0, 200));
+          } catch {
+            captions = [];
+          }
+        }
+
+        // Validate every uploaded file's binary magic bytes before persisting anything
+        const validatedFiles = [];
+        for (const f of files) {
+          const detected = detectImageType(f.buffer);
+          if (!detected) {
+            return res.status(400).json({
+              error: `Unsupported or invalid image file "${String(f.originalname || "file")}". Only JPEG, PNG, WebP, and GIF images are allowed.`
+            });
+          }
+          validatedFiles.push({
+            buffer: f.buffer,
+            mimeType: detected.mimeType,
+            ext: detected.ext,
+            originalName: String(f.originalname || `photo.${detected.ext}`).replace(/[^a-zA-Z0-9._ -]/g, "_").slice(0, 120)
+          });
+        }
+
+        const blogId = await db.nextBlogId();
+        const slug = `${slugify(title)}-${blogId.toLowerCase()}`;
+        const now = new Date().toISOString();
+
+        // Persist images
+        const imageDocs = [];
+        for (let i = 0; i < validatedFiles.length; i += 1) {
+          const vf = validatedFiles[i];
+          const stored = await storage.saveImage({
+            blogId,
+            buffer: vf.buffer,
+            mimeType: vf.mimeType,
+            ext: vf.ext
+          });
+          imageDocs.push({
+            imageId: stored.imageId,
+            blogId,
+            imageUrl: stored.imageUrl,
+            storageKey: stored.storageKey,
+            fileName: vf.originalName,
+            mimeType: vf.mimeType,
+            fileSize: vf.buffer.length,
+            caption: captions[i] || "",
+            altText: captions[i] || `${title} — photo ${i + 1}`,
+            displayOrder: i,
+            createdAt: now
+          });
+        }
+
+        const safeHtml = sanitizeHtmlAllowlist(plainTextToSafeHtml(content));
+        const blogRecord = {
+          blogId,
+          slug,
+          title,
+          category: matchedCat.name,
+          categorySlug: matchedCat.slug,
+          excerpt: makeExcerpt(shortDescription, 240),
+          content,
+          contentHtml: safeHtml,
+          authorId: req.session.employeeId,
+          authorEmail: req.session.email,
+          authorName: employeeName,
+          coverImageUrl: imageDocs[0]?.imageUrl || null,
+          status: "PUBLISHED", // Auto-published immediately — no admin approval required
+          publishedAt: now,
+          createdAt: now,
+          updatedAt: now
+        };
+
+        await db.createBlog(blogRecord);
+        await db.addBlogImages(imageDocs);
+
+        // Remember employee's latest display name on profile & session
+        await db.updateEmployeeName(req.session.employeeId, employeeName);
+        await db.updateSessionEmployeeName(req.session.tokenHash, employeeName);
+
+        const articleUrl = `${config.siteBaseUrl}/learning/blogs/${encodeURIComponent(slug)}`;
+
+        // Confirmation email (non-blocking failure: article remains published)
+        const mailResult = await mailer.sendPublishConfirmation({
+          to: req.session.email,
+          employeeName,
           blogId,
           title,
-          slug,
-          contentPlain,
-          contentHtml,
-          excerpt,
-          authorName,
-          senderEmail,
-          category,
-          coverImageUrl,
-          submissionReference,
-          submittedAt,
-          submittedAt,
-          submittedAt
-        );
-
-        const insertImg = db.prepare(
-          `INSERT INTO blog_images
-            (blog_id, image_url, thumbnail_url, storage_key, image_filename, mime_type,
-             file_size, image_caption, alt_text, display_order)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        );
-
-        for (const item of savedFiles) {
-          insertImg.run(
-            blogId,
-            item.saved.imageUrl,
-            item.saved.thumbnailUrl,
-            item.saved.storageKey,
-            item.file.filename,
-            item.file.mimeType,
-            item.file.size,
-            item.file.caption,
-            item.file.altText,
-            item.order
-          );
-        }
-      });
-    } catch (err) {
-      for (const item of savedFiles) {
-        await storage.deleteImage(item.saved.storageKey).catch(() => {});
-      }
-      if (String(err.message).includes("UNIQUE constraint failed: blogs.submission_reference")) {
-        return sendJson(res, 409, { success: false, error: "Duplicate submission reference." });
-      }
-      throw err;
-    }
-
-    await mailer.sendSubmissionAck({ to: senderEmail, blogId, title, submittedAt });
-    await mailer.sendAdminApprovalRequest({
-      blogId,
-      title,
-      authorName,
-      authorEmail: senderEmail,
-      excerpt,
-      imageCount: savedFiles.length,
-      submittedAt
-    });
-
-    return sendJson(res, 201, {
-      success: true,
-      blog_id: blogId,
-      status: "PENDING_APPROVAL",
-      images_stored: savedFiles.length,
-      message: "Blog submitted successfully"
-    });
-  }
-
-  async function handleModeration(req, res, expectedAction) {
-    if (!verifyWebhookSecret(req, config.webhookSecret)) {
-      return sendJson(res, 401, { success: false, error: "Unauthorized webhook request." });
-    }
-    if (!allowWebhook(`mod:${getClientIp(req)}`)) {
-      return sendJson(res, 429, { success: false, error: "Too many moderation requests. Please retry later." });
-    }
-
-    const body = await readJsonBody(req);
-    const adminEmail = normalizeEmail(body.admin_email);
-    if (!config.adminEmail) {
-      return sendJson(res, 500, { success: false, error: "ADMIN_EMAIL is not configured on the server." });
-    }
-    if (!adminEmail || adminEmail !== config.adminEmail) {
-      return sendJson(res, 403, { success: false, error: "Sender is not the designated Abhilekh administrator." });
-    }
-
-    // Parse command strictly if raw command_text/email body is provided (ignoring quoted replies)
-    let blogId = "";
-    const commandWord = expectedAction === "APPROVED" ? "APPROVE" : "REJECT";
-    if (body.command_text !== undefined) {
-      const parsed = parseModerationCommand(body.command_text, commandWord);
-      if (!parsed) {
-        return sendJson(res, 400, {
-          success: false,
-          error: `No valid leading command "${commandWord}: BLOG-XXXX" found outside quoted reply history.`
+          category: matchedCat.name,
+          articleUrl
         });
-      }
-      blogId = parsed.blogId;
-    } else {
-      const candidate = String(body.blog_id || "").trim().toUpperCase();
-      if (!/^BLOG-\d{4,}$/.test(candidate)) {
-        return sendJson(res, 400, { success: false, error: "A valid blog_id (e.g. BLOG-1001) is required." });
-      }
-      blogId = candidate;
-    }
 
-    const approvalReference = body.approval_reference
-      ? String(body.approval_reference).trim().slice(0, 180)
-      : null;
-
-    if (approvalReference) {
-      const replay = db
-        .prepare("SELECT blog_id, action FROM blog_approval_logs WHERE approval_reference = ?")
-        .get(approvalReference);
-      if (replay) {
-        return sendJson(res, 409, {
-          success: false,
-          error: "Duplicate approval/rejection reference detected (replay blocked).",
-          blog_id: replay.blog_id,
-          action: replay.action
+        return res.status(201).json({
+          ok: true,
+          article: {
+            ...formatBlogPublic(blogRecord),
+            url: `/learning/blogs/${encodeURIComponent(slug)}`,
+            absoluteUrl: articleUrl,
+            images_stored: imageDocs.length
+          },
+          confirmationEmailSent: mailResult.ok
         });
+      } catch (err) {
+        console.error("[Publish Blog Error]", err?.message || err);
+        return res.status(500).json({ error: "Failed to publish blog article." });
       }
     }
+  );
 
-    const reason = String(body.rejection_reason || body.remarks || "").trim().slice(0, 500);
-    const now = new Date().toISOString();
-    const targetStatus = expectedAction === "APPROVED" ? "PUBLISHED" : "REJECTED";
-
-    let blogRow = null;
+  // =========================================================================
+  // Blog Comments & Threaded Discussions
+  // =========================================================================
+  app.get("/api/blogs/:slug/comments", async (req, res) => {
     try {
-      const result = withTransaction(db, () => {
-        blogRow = db.prepare("SELECT * FROM blogs WHERE blog_id = ?").get(blogId);
-        if (!blogRow) return { error: 404, message: `Blog ${blogId} not found.` };
-        if (blogRow.status !== "PENDING_APPROVAL") {
-          return {
-            error: 409,
-            message: `Blog ${blogId} already decided (current status: ${blogRow.status}).`
-          };
-        }
+      const slug = String(req.params.slug || "").trim().toLowerCase();
+      const blog = await db.getBlogBySlug(slug);
+      if (!blog) return res.status(404).json({ error: "Article not found." });
 
-        const updated = db
-          .prepare(
-            `UPDATE blogs
-             SET status = ?, published_at = ?, updated_at = ?
-             WHERE blog_id = ? AND status = 'PENDING_APPROVAL'`
-          )
-          .run(targetStatus, targetStatus === "PUBLISHED" ? now : null, now, blogId);
-
-        if (updated.changes !== 1) {
-          return { error: 409, message: `Blog ${blogId} status changed concurrently.` };
-        }
-
-        db.prepare(
-          `INSERT INTO blog_approval_logs (blog_id, action, admin_email, remarks, approval_reference, action_timestamp)
-           VALUES (?, ?, ?, ?, ?, ?)`
-        ).run(blogId, expectedAction, adminEmail, reason, approvalReference, now);
-
-        return { ok: true };
+      const result = await db.listComments({
+        blogId: blog.blogId,
+        page: req.query.page,
+        limit: req.query.limit
       });
-
-      if (!result.ok) {
-        return sendJson(res, result.error, { success: false, error: result.message });
-      }
+      return res.json(result);
     } catch (err) {
-      if (String(err.message).includes("UNIQUE constraint failed: blog_approval_logs.approval_reference")) {
-        return sendJson(res, 409, { success: false, error: "Duplicate approval reference." });
-      }
-      throw err;
+      console.error("[List Comments Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to load comments." });
     }
+  });
 
-    if (expectedAction === "APPROVED") {
-      await mailer.sendApprovalAck({
-        to: blogRow.author_email,
-        blogId: blogRow.blog_id,
-        title: blogRow.title,
-        publishedAt: now,
-        slug: blogRow.slug
+  app.post("/api/blogs/:slug/comments", requireCsrf, requireAuth, async (req, res) => {
+    try {
+      const rate = limiter.check(`comment_post:${req.session.employeeId}`, 20, 10 * 60 * 1000);
+      if (!rate.allowed) {
+        return res.status(429).json({
+          error: "Too many comments posted. Please pause briefly and try again.",
+          retryAfterSeconds: rate.retryAfterSeconds
+        });
+      }
+
+      const slug = String(req.params.slug || "").trim().toLowerCase();
+      const blog = await db.getBlogBySlug(slug);
+      if (!blog) return res.status(404).json({ error: "Article not found." });
+
+      const content = String(req.body?.content || "").trim();
+      const parentId = req.body?.parentId ? String(req.body.parentId).trim() : null;
+      const clientRequestId = req.body?.clientRequestId ? String(req.body.clientRequestId).trim().slice(0, 64) : null;
+      const suppliedName = String(req.body?.employeeName || "").trim();
+
+      if (content.length < 2 || content.length > 2000) {
+        return res.status(400).json({ error: "Comment must be between 2 and 2,000 characters." });
+      }
+
+      // Duplicate submission protection
+      if (clientRequestId) {
+        const dup = await db.findCommentByRequestId(clientRequestId, req.session.employeeId);
+        if (dup) {
+          return res.status(200).json({
+            ok: true,
+            duplicate: true,
+            comment: {
+              id: dup.id,
+              blog_id: dup.blogId,
+              parent_id: dup.parentId || null,
+              employee_id: dup.employeeId,
+              employee_name: dup.employeeName,
+              content: dup.content,
+              created_at: dup.createdAt,
+              updated_at: dup.updatedAt,
+              replies: []
+            }
+          });
+        }
+      }
+
+      if (parentId) {
+        const parent = await db.getCommentById(parentId);
+        if (!parent || parent.blogId !== blog.blogId) {
+          return res.status(400).json({ error: "Parent comment not found for this article." });
+        }
+      }
+
+      const displayName =
+        (suppliedName && suppliedName.slice(0, 100)) ||
+        req.session.employeeName ||
+        req.session.email.split("@")[0];
+
+      if (suppliedName && suppliedName !== req.session.employeeName) {
+        await db.updateEmployeeName(req.session.employeeId, displayName);
+        await db.updateSessionEmployeeName(req.session.tokenHash, displayName);
+      }
+
+      const created = await db.createComment({
+        blogId: blog.blogId,
+        parentId,
+        employeeId: req.session.employeeId,
+        employeeName: displayName,
+        employeeEmail: req.session.email,
+        content,
+        clientRequestId
       });
-    } else {
-      await mailer.sendRejectionAck({
-        to: blogRow.author_email,
-        blogId: blogRow.blog_id,
-        title: blogRow.title,
+
+      return res.status(201).json({
+        ok: true,
+        comment: {
+          id: created.id,
+          blog_id: created.blogId,
+          parent_id: created.parentId || null,
+          employee_id: created.employeeId,
+          employee_name: created.employeeName,
+          content: created.content,
+          is_deleted: false,
+          created_at: created.createdAt,
+          updated_at: created.updatedAt,
+          replies: []
+        }
+      });
+    } catch (err) {
+      console.error("[Create Comment Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to post comment." });
+    }
+  });
+
+  app.patch("/api/comments/:id", requireCsrf, requireAuth, async (req, res) => {
+    try {
+      const commentId = String(req.params.id || "").trim();
+      const content = String(req.body?.content || "").trim();
+      if (content.length < 2 || content.length > 2000) {
+        return res.status(400).json({ error: "Comment must be between 2 and 2,000 characters." });
+      }
+
+      const existing = await db.getCommentById(commentId);
+      if (!existing || existing.deleted) {
+        return res.status(404).json({ error: "Comment not found." });
+      }
+      if (existing.employeeId !== req.session.employeeId) {
+        return res.status(403).json({ error: "You can only edit your own comments." });
+      }
+
+      const updated = await db.updateComment(commentId, { content });
+      return res.json({
+        ok: true,
+        comment: {
+          id: updated.id,
+          content: updated.content,
+          updated_at: updated.updatedAt
+        }
+      });
+    } catch (err) {
+      console.error("[Edit Comment Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to update comment." });
+    }
+  });
+
+  app.delete("/api/comments/:id", requireCsrf, requireAuth, async (req, res) => {
+    try {
+      const commentId = String(req.params.id || "").trim();
+      const existing = await db.getCommentById(commentId);
+      if (!existing || existing.deleted) {
+        return res.status(404).json({ error: "Comment not found." });
+      }
+      if (existing.employeeId !== req.session.employeeId) {
+        return res.status(403).json({ error: "You can only delete your own comments." });
+      }
+
+      const result = await db.deleteComment(commentId);
+      return res.json({ ok: true, mode: result.mode });
+    } catch (err) {
+      console.error("[Delete Comment Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to delete comment." });
+    }
+  });
+
+  app.post("/api/comments/:id/report", requireCsrf, requireAuth, async (req, res) => {
+    try {
+      const commentId = String(req.params.id || "").trim();
+      const reason = String(req.body?.reason || "Inappropriate content").trim().slice(0, 400);
+
+      const existing = await db.getCommentById(commentId);
+      if (!existing || existing.deleted) {
+        return res.status(404).json({ error: "Comment not found." });
+      }
+
+      const report = await db.reportComment({
+        commentId,
+        blogId: existing.blogId,
+        reporterEmployeeId: req.session.employeeId,
+        reporterEmail: req.session.email,
         reason
       });
-    }
 
-    return sendJson(res, 200, {
-      success: true,
-      blog_id: blogId,
-      status: targetStatus,
-      action: expectedAction,
-      published_url: targetStatus === "PUBLISHED" ? `${config.siteBaseUrl}/learning/blogs/${blogRow.slug}` : null,
-      message: targetStatus === "PUBLISHED" ? "Blog approved and published." : "Blog rejected."
-    });
-  }
-
-  function handleListBlogs(url, res) {
-    const search = (url.searchParams.get("search") || "").trim();
-    const category = (url.searchParams.get("category") || "").trim();
-    const page = Math.max(1, Number.parseInt(url.searchParams.get("page") || "1", 10) || 1);
-    const limit = Math.min(50, Math.max(1, Number.parseInt(url.searchParams.get("limit") || "9", 10) || 9));
-    const offset = (page - 1) * limit;
-
-    const where = ["status = 'PUBLISHED'"];
-    const params = [];
-
-    if (category && category.toLowerCase() !== "all") {
-      const catRow = db
-        .prepare("SELECT name FROM blog_categories WHERE LOWER(slug) = LOWER(?) OR LOWER(name) = LOWER(?)")
-        .get(category, category);
-      where.push("LOWER(category) = LOWER(?)");
-      params.push(catRow ? catRow.name : category);
-    }
-
-    if (search) {
-      where.push("(title LIKE ? OR excerpt LIKE ? OR content LIKE ? OR author_name LIKE ? OR category LIKE ?)");
-      const like = `%${search}%`;
-      params.push(like, like, like, like, like);
-    }
-
-    const whereSql = where.join(" AND ");
-    const totalRow = db.prepare(`SELECT COUNT(*) AS cnt FROM blogs WHERE ${whereSql}`).get(...params);
-    const total = totalRow ? totalRow.cnt : 0;
-
-    const items = db
-      .prepare(
-        `SELECT blog_id, title, slug, excerpt, author_name, category, cover_image_url, published_at, submitted_at
-         FROM blogs
-         WHERE ${whereSql}
-         ORDER BY published_at DESC, id DESC
-         LIMIT ? OFFSET ?`
-      )
-      .all(...params, limit, offset);
-
-    // Return latest published article as featured only on unfiltered page 1
-    let featured = null;
-    if (!search && (!category || category.toLowerCase() === "all") && page === 1 && items.length > 0) {
-      featured = items[0];
-    }
-
-    return sendJson(res, 200, {
-      success: true,
-      featured,
-      items,
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.max(1, Math.ceil(total / limit)),
-        hasMore: offset + items.length < total
-      }
-    });
-  }
-
-  function handleListCategories(res) {
-    const rows = db
-      .prepare(
-        `SELECT c.name, c.slug, c.description,
-                COUNT(b.id) AS published_count
-         FROM blog_categories c
-         LEFT JOIN blogs b ON LOWER(b.category) = LOWER(c.name) AND b.status = 'PUBLISHED'
-         WHERE c.is_active = 1
-         GROUP BY c.id
-         ORDER BY c.display_order ASC, c.name ASC`
-      )
-      .all();
-
-    return sendJson(res, 200, { success: true, categories: rows });
-  }
-
-  function handleGetBlogBySlug(slug, res) {
-    const article = db
-      .prepare(
-        `SELECT blog_id, title, slug, content, content_html, excerpt, author_name, category,
-                cover_image_url, status, submitted_at, published_at
-         FROM blogs
-         WHERE slug = ? AND status = 'PUBLISHED'`
-      )
-      .get(slug);
-
-    if (!article) {
-      return sendJson(res, 404, { success: false, error: "Published article not found." });
-    }
-
-    const images = db
-      .prepare(
-        `SELECT image_url, thumbnail_url, image_filename, image_caption, alt_text, display_order
-         FROM blog_images
-         WHERE blog_id = ?
-         ORDER BY display_order ASC, id ASC`
-      )
-      .all(article.blog_id);
-
-    const related = db
-      .prepare(
-        `SELECT blog_id, title, slug, excerpt, author_name, category, cover_image_url, published_at
-         FROM blogs
-         WHERE status = 'PUBLISHED' AND blog_id != ?
-         ORDER BY (CASE WHEN LOWER(category) = LOWER(?) THEN 0 ELSE 1 END), published_at DESC
-         LIMIT 3`
-      )
-      .all(article.blog_id, article.category);
-
-    return sendJson(res, 200, {
-      success: true,
-      article: { ...article, images, related }
-    });
-  }
-
-  async function requestHandler(req, res) {
-    try {
-      applyCors(req, res, config);
-      if (req.method === "OPTIONS") {
-        res.writeHead(204);
-        res.end();
-        return;
-      }
-
-      const url = new URL(req.url || "/", `http://${req.headers.host || "127.0.0.1"}`);
-      const pathname = decodeURIComponent(url.pathname);
-
-      // Health check
-      if (req.method === "GET" && pathname === "/api/health") {
-        return sendJson(res, 200, {
-          success: true,
-          service: "abhilekh-blog-api",
-          dev_tools: config.enableDevTools
-        });
-      }
-
-      // Webhook APIs (Power Automate -> Backend)
-      if (req.method === "POST" && pathname === "/api/blogs/email-submit") {
-        return await handleEmailSubmit(req, res);
-      }
-      if (req.method === "POST" && pathname === "/api/blogs/email-approve") {
-        return await handleModeration(req, res, "APPROVED");
-      }
-      if (req.method === "POST" && pathname === "/api/blogs/email-reject") {
-        return await handleModeration(req, res, "REJECTED");
-      }
-
-      // Public APIs
-      if (pathname.startsWith("/api/blogs")) {
-        if (!allowPublic(`pub:${getClientIp(req)}`)) {
-          return sendJson(res, 429, { success: false, error: "Too many requests. Please slow down." });
-        }
-        if (req.method === "GET" && pathname === "/api/blogs") {
-          return handleListBlogs(url, res);
-        }
-        if (req.method === "GET" && pathname === "/api/blogs/categories") {
-          return handleListCategories(res);
-        }
-        const slugMatch = req.method === "GET" && pathname.match(/^\/api\/blogs\/([a-z0-9-]+)$/i);
-        if (slugMatch) {
-          return handleGetBlogBySlug(slugMatch[1], res);
-        }
-      }
-
-      // Developer-only utilities (strictly disabled in production)
-      if (pathname.startsWith("/api/dev/")) {
-        if (!config.enableDevTools) {
-          return sendJson(res, 404, { success: false, error: "Not found." });
-        }
-        if (req.method === "GET" && pathname === "/api/dev/blogs") {
-          const rows = db
-            .prepare("SELECT blog_id, title, slug, author_email, category, status, submitted_at, published_at FROM blogs ORDER BY id DESC")
-            .all();
-          return sendJson(res, 200, { success: true, items: rows });
-        }
-        if (req.method === "GET" && pathname === "/api/dev/notifications") {
-          const rows = db.prepare("SELECT * FROM email_notification_logs ORDER BY id DESC LIMIT 100").all();
-          return sendJson(res, 200, { success: true, notifications: rows });
-        }
-        if (req.method === "POST" && pathname === "/api/dev/senders") {
-          const body = await readJsonBody(req);
-          const email = normalizeEmail(body.email);
-          if (!email) return sendJson(res, 400, { success: false, error: "Valid email required." });
-          const name = String(body.employee_name || "").trim();
-          const active = body.is_active === false || body.is_active === 0 ? 0 : 1;
-          db.prepare(
-            `INSERT INTO authorised_blog_senders (email, employee_name, is_active)
-             VALUES (?, ?, ?)
-             ON CONFLICT(email) DO UPDATE SET employee_name = excluded.employee_name, is_active = excluded.is_active`
-          ).run(email, name, active);
-          return sendJson(res, 200, { success: true, email, employee_name: name, is_active: active });
-        }
-        return sendJson(res, 404, { success: false, error: "Unknown dev endpoint." });
-      }
-
-      // Uploaded local images
-      if (req.method === "GET" && pathname.startsWith(`${config.publicUploadBaseUrl}/`)) {
-        if (typeof storage.resolveLocalFile !== "function") {
-          return sendJson(res, 404, { success: false, error: "Not found." });
-        }
-        const rel = pathname.slice(config.publicUploadBaseUrl.length + 1);
-        const full = storage.resolveLocalFile(rel);
-        if (!full) return sendJson(res, 404, { success: false, error: "Image not found." });
-        return serveStaticFile(res, full);
-      }
-
-      // Block private server/config files from static hosting
-      if (BLOCKED_PREFIXES.some((p) => pathname.toLowerCase().startsWith(p))) {
-        res.writeHead(404);
-        res.end("Not Found");
-        return;
-      }
-
-      // Clean routes for Learning & Blogs module
-      if (req.method === "GET" && (pathname === "/" || pathname === "/index.html")) {
-        return serveStaticFile(res, path.join(config.rootDir, "index.html"));
-      }
-      if (req.method === "GET" && (pathname === "/learning" || pathname === "/learning/")) {
-        return serveStaticFile(res, path.join(config.rootDir, "learning.html"));
-      }
-      if (req.method === "GET" && (pathname === "/learning/blogs" || pathname === "/learning/blogs/")) {
-        return serveStaticFile(res, path.join(config.rootDir, "learning", "blogs.html"));
-      }
-      const articleRouteMatch = req.method === "GET" && pathname.match(/^\/learning\/blogs\/([a-z0-9-]+)$/i);
-      if (articleRouteMatch) {
-        const slug = articleRouteMatch[1];
-        const templatePath = path.join(config.rootDir, "learning", "article.html");
-        const rawHtml = fs.readFileSync(templatePath, "utf8");
-        const article = db
-          .prepare("SELECT title, slug, excerpt, cover_image_url FROM blogs WHERE slug = ? AND status = 'PUBLISHED'")
-          .get(slug);
-        const html = article ? injectArticleSeoMeta(rawHtml, article) : rawHtml;
-        res.writeHead(200, {
-          "Content-Type": "text/html; charset=utf-8",
-          "X-Content-Type-Options": "nosniff",
-          "Referrer-Policy": "strict-origin-when-cross-origin",
-          "Cache-Control": "no-cache"
-        });
-        res.end(html);
-        return;
-      }
-
-      // Standard static file serving for existing Abhilekh pages & assets
-      if (req.method === "GET") {
-        const safePath = path.resolve(config.rootDir, `.${pathname}`);
-        if (
-          safePath.startsWith(config.rootDir + path.sep) &&
-          fs.existsSync(safePath) &&
-          fs.statSync(safePath).isFile()
-        ) {
-          return serveStaticFile(res, safePath);
-        }
-      }
-
-      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end("Not Found");
+      return res.json({
+        ok: true,
+        duplicate: report.duplicate,
+        message: report.duplicate
+          ? "You have already reported this comment."
+          : "Thank you. This comment has been flagged for review."
+      });
     } catch (err) {
-      const code = err.statusCode || 500;
-      if (code >= 500) {
-        console.error("[Abhilekh Server Error]", err);
-      }
-      if (!res.headersSent) {
-        sendJson(res, code, { success: false, error: code >= 500 ? "Internal server error." : err.message });
-      }
+      console.error("[Report Comment Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to report comment." });
     }
-  }
+  });
 
-  const server = http.createServer(requestHandler);
-  return { server, db, storage, mailer, config };
+  // =========================================================================
+  // Block private server/config files from static hosting
+  // =========================================================================
+  app.use((req, res, next) => {
+    const p = req.path.toLowerCase();
+    if (
+      p.startsWith("/server") ||
+      p.startsWith("/data") ||
+      p.startsWith("/node_modules") ||
+      p.startsWith("/.git") ||
+      p.startsWith("/.env") ||
+      p === "/package.json" ||
+      p === "/package-lock.json" ||
+      p === "/firestore.rules" ||
+      p === "/firebase-applet-config.json" ||
+      p === "/firebase-blueprint.json"
+    ) {
+      return res.status(404).send("Not Found");
+    }
+    return next();
+  });
+
+  // =========================================================================
+  // Clean SSR / Blog Page Routes
+  // =========================================================================
+  app.get("/learning", (_req, res) => {
+    res.sendFile(path.join(config.rootDir, "learning.html"));
+  });
+
+  app.get("/learning/blogs", (_req, res) => {
+    res.sendFile(path.join(config.rootDir, "learning/blogs.html"));
+  });
+
+  app.get("/learning/blogs/:slug", async (req, res) => {
+    const articleHtmlPath = path.join(config.rootDir, "learning/article.html");
+    let html = fs.readFileSync(articleHtmlPath, "utf8");
+    const slug = String(req.params.slug || "").trim().toLowerCase();
+    try {
+      const blog = await db.getBlogBySlug(slug);
+      if (blog) {
+        const ogTitle = escapeHtml(`${blog.title} — Blogs & Updates | Abhilekh`);
+        const ogDesc = escapeHtml(blog.excerpt || "Published article on Abhilekh.");
+        const ogUrl = escapeHtml(`${config.siteBaseUrl}/learning/blogs/${encodeURIComponent(blog.slug)}`);
+        const ogImg = blog.coverImageUrl
+          ? escapeHtml(
+              blog.coverImageUrl.startsWith("http")
+                ? blog.coverImageUrl
+                : `${config.siteBaseUrl}${blog.coverImageUrl}`
+            )
+          : `${config.siteBaseUrl}/img/carousel-1.jpg`;
+
+        html = html
+          .replace(/<title>.*?<\/title>/, `<title>${ogTitle}</title>`)
+          .replace(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${ogTitle}">`)
+          .replace(/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${ogDesc}">`)
+          .replace(/<meta property="og:image" content="[^"]*">/, `<meta property="og:image" content="${ogImg}">`)
+          .replace(/<meta property="og:url" content="[^"]*">/, `<meta property="og:url" content="${ogUrl}">`);
+      }
+    } catch {
+      // Serve default shell cleanly; client JS handles loading/error state
+    }
+    res.type("html").send(html);
+  });
+
+  // Static website files
+  app.use(express.static(config.rootDir));
+
+  return { app, config, db, storage, mailer };
 }
 
 module.exports = { createApp };

@@ -1,149 +1,164 @@
 "use strict";
 
-/**
- * Developer-only seed script for local testing & UI inspection.
- * Refuses to run in production (NODE_ENV=production or ENABLE_DEV_TOOLS !== "true").
- */
 const fs = require("node:fs");
 const path = require("node:path");
-const { getConfig } = require("../lib/config");
 const { createApp } = require("../app");
+const { loadConfig } = require("../lib/config");
+const { plainTextToSafeHtml, sanitizeHtmlAllowlist, slugify, makeExcerpt } = require("../lib/security");
 
-const config = getConfig({
-  NODE_ENV: process.env.NODE_ENV || "development",
-  ENABLE_DEV_TOOLS: "true",
-  ADMIN_EMAIL: process.env.ADMIN_EMAIL || "deepak.kumar8@shapoorji.com",
-  BLOG_WEBHOOK_SECRET: process.env.BLOG_WEBHOOK_SECRET || "dev-local-webhook-secret-change-in-production"
-});
+/**
+ * Seeds sample published articles, images, and a threaded discussion into the configured DB.
+ * Uses existing repository images so previews look crisp immediately.
+ */
+async function seed(options = {}) {
+  const config = options.config || loadConfig();
+  const { db, storage } = options.context || createApp({ config });
 
-if (config.isProd || !config.enableDevTools) {
-  console.error("Refusing to run dev seed script in production mode.");
-  process.exit(1);
-}
+  await db.ensureSeedCategories();
 
-function imgAsBase64(filename, mimeType) {
-  const p = path.join(config.rootDir, "img", filename);
-  return {
-    filename,
-    mime_type: mimeType,
-    content_base64: fs.readFileSync(p).toString("base64"),
-    caption: `Site photograph — ${filename.replace(/\.[^.]+$/, "")}`
-  };
-}
-
-async function run() {
-  const { server, db } = createApp(config);
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address();
-  const base = `http://127.0.0.1:${port}`;
-  const headers = {
-    "Content-Type": "application/json",
-    "X-Webhook-Secret": config.webhookSecret
-  };
-
-  // Seed authorised dev senders
-  const senders = [
-    ["deepak.kumar8@shapoorji.com", "Deepak Kumar"],
-    ["arjun.mehta@shapoorji.com", "Arjun Mehta"],
-    ["priya.nair@shapoorji.com", "Priya Nair"],
-    ["rohan.kulkarni@shapoorji.com", "Rohan Kulkarni"]
-  ];
-  for (const [email, employee_name] of senders) {
-    db.prepare(
-      `INSERT INTO authorised_blog_senders (email, employee_name, is_active)
-       VALUES (?, ?, 1)
-       ON CONFLICT(email) DO UPDATE SET employee_name = excluded.employee_name, is_active = 1`
-    ).run(email, employee_name);
-  }
-
-  const samples = [
+  const imgRoot = path.join(config.rootDir, "img");
+  const sampleSpecs = [
     {
-      sender_email: "arjun.mehta@shapoorji.com",
-      author_name: "Arjun Mehta",
-      category: "Project Achievements",
-      subject: "BLOG: Completion of Roof Truss Erection at Guwahati Integrated Terminal",
-      submission_reference: "dev-seed-001",
-      approve: true,
-      content: `<p>We are pleased to share the successful completion of the primary roof truss erection works at the New Integrated Terminal Building, Guwahati (LGBI).</p>
-<p>Drawing inspiration from Assam's natural bamboo geometry and origami folds, the structural steel erection team coordinated heavy cranes across tightly sequenced airside zones while maintaining zero lost-time safety incidents.</p>
-<ul><li>Completed ahead of the monsoon schedule milestone</li><li>100% NDT inspection clearance across primary splices</li><li>Integrated BIM clash resolution reduced site rework</li></ul>
-<p>Thank you to the engineering, safety, and site execution teams for setting a new benchmark for aviation infrastructure.</p>`,
-      attachments: [
-        imgAsBase64("Guwahati Airport.jpg", "image/jpeg"),
-        imgAsBase64("Aviation header.jpg", "image/jpeg")
-      ]
-    },
-    {
-      sender_email: "priya.nair@shapoorji.com",
-      author_name: "Priya Nair",
+      title: "Guwahati Airport Terminal Roof Geometry & Modular BIM Coordination",
       category: "Technology & Innovation",
-      subject: "BLOG: Standardizing BIM Clash Detection Workflows on Design & Build Bids",
-      submission_reference: "dev-seed-002",
-      approve: true,
-      content: `Over the past quarter, the Design & Build coordination group piloted a unified federated BIM checklist across hospital and airport packages.\n\nBy aligning naming conventions and tolerance matrices early during schematic design, mechanical-electrical-plumbing (MEP) coordination cycles dropped significantly and RFI turnaround improved across regional design offices.\n\nTeams looking to adopt the updated template can share suggestions through the Abhilekh feedback form.`,
-      attachments: [imgAsBase64("Commercial.jpg", "image/jpeg")]
+      categorySlug: "technology-innovation",
+      authorName: "Deepak Kumar",
+      authorEmail: "deepak.kumar8@shapoorji.com",
+      imageFiles: ["Guwahati Airport.jpg", "Aviation header.jpg"],
+      shortDescription: "How federated BIM models helped coordinate long-span roof trusses, skylights, and MEP risers across the new LGBI integrated terminal.",
+      content: [
+        "## Overview",
+        "The New Integrated Terminal Building at Lokpriya Gopinath Bordoloi International Airport brings together signature origami-inspired roof geometry with high-volume passenger flow requirements.",
+        "## Key Engineering Lessons",
+        "- Federated clash detection ran weekly between structural steel, facade, and baggage handling teams.",
+        "- Pre-fabricated roof modules shortened high-level crane installation cycles during monsoon windows.",
+        "- Digital snag tracking cut rework turnaround time significantly before commissioning.",
+        "Together, these practices created a repeatable playbook for future aviation Design & Build deliveries."
+      ].join("\n\n")
     },
     {
-      sender_email: "rohan.kulkarni@shapoorji.com",
-      author_name: "Rohan Kulkarni",
-      category: "Project Updates",
-      subject: "BLOG: Sustainable Facade Glazing Progress at Port Blair Terminal",
-      submission_reference: "dev-seed-003",
-      approve: true,
-      content: `High-performance insulated glazing panels engineered for coastal humidity and cyclonic wind loads are being installed across the shell-shaped terminal at Veer Savarkar International Airport.\n\nDaylight optimization studies ensured generous natural illumination inside passenger concourses while minimizing HVAC cooling demand.`,
-      attachments: [imgAsBase64("Veer savarkar airport.jpg", "image/jpeg")]
+      title: "Achieving Zero-Incident Lifting Operations on High-Bay Terminals",
+      category: "Safety & Quality",
+      categorySlug: "safety-quality",
+      authorName: "Site Safety Team",
+      authorEmail: "safety.dnb@shapoorji.com",
+      imageFiles: ["Veer savarkar airport.jpg"],
+      shortDescription: "Practical crane-lift checklists, exclusion-zone zoning, and wind-speed stop-work thresholds applied across island and coastal terminals.",
+      content: [
+        "High-bay terminal construction demands tight coordination whenever heavy truss assemblies are rigged overhead.",
+        "- Dedicated lift plans were signed off 48 hours prior to every critical pick.",
+        "- Continuous anemometer logs paused lifts automatically at threshold gusts.",
+        "- Daily toolbox briefings kept every rigger and signalman aligned on hand-signal protocols."
+      ].join("\n\n")
     },
     {
-      sender_email: "priya.nair@shapoorji.com",
-      author_name: "Priya Nair",
-      category: "Employee Stories",
-      subject: "BLOG: Field Notes from Designing High-Altitude Airport Infrastructure in Leh",
-      submission_reference: "dev-seed-004",
-      approve: true,
-      content: `Working on terminal infrastructure in Ladakh presents unique structural, thermal, and logistics considerations.\n\nIn this story, our engineering team reflects on material selection for extreme freeze-thaw cycles, solar passive heating strategies, and close coordination with local site crews.`,
-      attachments: [imgAsBase64("leh airport.jpeg", "image/jpeg")]
-    },
-    {
-      sender_email: "arjun.mehta@shapoorji.com",
-      author_name: "Arjun Mehta",
-      category: "Company News",
-      subject: "BLOG: Abhilekh Repository Crosses Next Milestone in Knowledge Standardization",
-      submission_reference: "dev-seed-005",
-      approve: false, // Intentionally left PENDING_APPROVAL to verify public API hides it!
-      content: `This sample article intentionally stays in PENDING_APPROVAL status for developer workflow testing and must never appear publicly.`,
-      attachments: [imgAsBase64("Institutional.jpg", "image/jpeg")]
+      title: "Sustainable Daylight & Thermal Envelope Strategies in Modern Airports",
+      category: "Sustainability",
+      categorySlug: "sustainability",
+      authorName: "Design & Build Studio",
+      authorEmail: "sustainability.dnb@shapoorji.com",
+      imageFiles: ["leh airport.jpeg"],
+      shortDescription: "Balancing natural daylight harvesting with high-performance glazing and passive thermal comfort across extreme Indian climates.",
+      content: [
+        "From humid coastal regions to high-altitude cold deserts, airport envelopes must balance daylight quality with strict HVAC energy targets.",
+        "By modeling solar gain across seasonal extremes early in Design & Build tenders, our teams achieved lower peak cooling loads and brighter concourses."
+      ].join("\n\n")
     }
   ];
 
-  for (const s of samples) {
-    const res = await fetch(`${base}/api/blogs/email-submit`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(s)
-    });
-    const data = await res.json();
-    console.log("Seed submit:", s.subject, "->", res.status, data.blog_id || data.error);
-    if (res.status === 201 && s.approve) {
-      const appRes = await fetch(`${base}/api/blogs/email-approve`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          blog_id: data.blog_id,
-          admin_email: config.adminEmail,
-          approval_reference: `dev-approve-${s.submission_reference}`
-        })
+  const created = [];
+  for (const spec of sampleSpecs) {
+    const blogId = await db.nextBlogId();
+    const slug = `${slugify(spec.title)}-${blogId.toLowerCase()}`;
+    const existing = await db.getBlogBySlug(slug);
+    if (existing) continue;
+
+    const now = new Date(Date.now() - created.length * 86400000).toISOString();
+    const emp = await db.upsertEmployee({ email: spec.authorEmail, name: spec.authorName });
+
+    const imageDocs = [];
+    for (let i = 0; i < spec.imageFiles.length; i += 1) {
+      const fName = spec.imageFiles[i];
+      const fPath = path.join(imgRoot, fName);
+      if (!fs.existsSync(fPath)) continue;
+      const buf = fs.readFileSync(fPath);
+      if (buf.length > config.maxImageBytes) continue;
+      const ext = fName.toLowerCase().endsWith(".png") ? "png" : "jpg";
+      const mimeType = ext === "png" ? "image/png" : "image/jpeg";
+      const stored = await storage.saveImage({ blogId, buffer: buf, mimeType, ext });
+      imageDocs.push({
+        imageId: stored.imageId,
+        blogId,
+        imageUrl: stored.imageUrl,
+        storageKey: stored.storageKey,
+        fileName: fName,
+        mimeType,
+        fileSize: buf.length,
+        caption: `${spec.title} — photo ${i + 1}`,
+        altText: spec.title,
+        displayOrder: i,
+        createdAt: now
       });
-      const appData = await appRes.json();
-      console.log("  Approved:", data.blog_id, "->", appRes.status, appData.status || appData.error);
     }
+
+    const blog = {
+      blogId,
+      slug,
+      title: spec.title,
+      category: spec.category,
+      categorySlug: spec.categorySlug,
+      excerpt: makeExcerpt(spec.shortDescription, 220),
+      content: spec.content,
+      contentHtml: sanitizeHtmlAllowlist(plainTextToSafeHtml(spec.content)),
+      authorId: emp.id,
+      authorEmail: emp.email,
+      authorName: emp.name,
+      coverImageUrl: imageDocs[0]?.imageUrl || null,
+      status: "PUBLISHED",
+      publishedAt: now,
+      createdAt: now,
+      updatedAt: now
+    };
+    await db.createBlog(blog);
+    if (imageDocs.length) await db.addBlogImages(imageDocs);
+
+    if (created.length === 0) {
+      const c1 = await db.createComment({
+        blogId,
+        parentId: null,
+        employeeId: emp.id,
+        employeeName: "Rohan Deshmukh",
+        employeeEmail: "rohan.deshmukh@shapoorji.com",
+        content: "Great documentation of the weekly BIM clash coordination workflow — very useful reference for our upcoming tender.",
+        clientRequestId: "seed-c1"
+      });
+      await db.createComment({
+        blogId,
+        parentId: c1.id,
+        employeeId: emp.id,
+        employeeName: spec.authorName,
+        employeeEmail: spec.authorEmail,
+        content: "Thanks Rohan! Feel free to reach out if your team wants the clash-matrix checklist template.",
+        clientRequestId: "seed-c2"
+      });
+    }
+
+    created.push(blog);
   }
 
-  server.close();
-  db.close();
-  console.log("Dev seed complete (4 published, 1 pending approval).");
+  return created;
 }
 
-run().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (require.main === module) {
+  seed()
+    .then((items) => {
+      console.log(`[Seed] Created ${items.length} sample blog article(s).`);
+      process.exit(0);
+    })
+    .catch((err) => {
+      console.error("[Seed Error]", err);
+      process.exit(1);
+    });
+}
+
+module.exports = { seed };

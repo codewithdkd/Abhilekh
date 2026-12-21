@@ -91,9 +91,9 @@
                         <h1 class="mb-2">Blogs &amp; Updates</h1>
                         <p class="page-hero-lead">Curated news, project milestones, achievements, employee stories, and engineering innovations published across Design &amp; Build.</p>
                     </div>
-                    <div class="d-flex flex-wrap gap-2">
-                        <button type="button" class="btn btn-light" data-open-submit-guide><i class="fas fa-envelope-open-text" aria-hidden="true"></i> How to Submit</button>
-                        <a href="mailto:deepak.kumar8@shapoorji.com?subject=BLOG%3A%20" class="btn btn-outline-light"><i class="fas fa-paper-plane" aria-hidden="true"></i> Submit Article</a>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <button type="button" class="btn btn-light" data-open-blog-submit><i class="fas fa-pen-nib" aria-hidden="true"></i> Submit a Blog</button>
+                        <a href="/learning" class="btn btn-outline-light">Learning Hub</a>
                     </div>
                 </div>
             </div>
@@ -104,15 +104,16 @@
                 <!-- Search & Category Filter Toolbar -->
                 <div class="blog-toolbar mb-4">
                     <div class="row g-3 align-items-center">
-                        <div class="col-md-8 col-lg-6">
+                        <div class="col-md-7 col-lg-5">
                             <label for="blogSearchInput" class="visually-hidden">Search blogs and updates</label>
                             <div class="dir-search-wrap">
                                 <i class="fas fa-search" aria-hidden="true"></i>
                                 <input type="search" id="blogSearchInput" class="form-control dir-control" placeholder="Search articles by title, keyword, author, or category..." autocomplete="off">
                             </div>
                         </div>
-                        <div class="col-md-4 col-lg-6 text-md-end">
+                        <div class="col-md-5 col-lg-7 d-flex flex-wrap align-items-center justify-content-md-end gap-3">
                             <span class="small fw-semibold text-muted" id="blogResultCount" aria-live="polite">Loading articles...</span>
+                            <div data-blog-auth-bar></div>
                         </div>
                     </div>
                     <div id="blogCategories" class="blog-category-bar" role="group" aria-label="Filter blogs by category"></div>
@@ -133,28 +134,6 @@
             </div>
         </section>
     </main>
-
-    <!-- Submission Guide Dialog -->
-    <dialog id="submitGuideDialog" class="guide-dialog" aria-label="How to submit a blog via Outlook">
-        <div class="p-4 border-bottom d-flex align-items-center justify-content-between">
-            <h2 class="h5 mb-0">Submit a Blog via Outlook</h2>
-            <button type="button" class="btn btn-sm btn-outline-secondary" data-close-guide aria-label="Close">Close</button>
-        </div>
-        <div class="p-4">
-            <p class="small text-body mb-3">No website login is required. Authorised <strong>@shapoorji.com</strong> employees can publish by sending a company Outlook email:</p>
-            <ol class="small text-secondary ps-3 mb-3">
-                <li class="mb-2"><strong>To:</strong> <code>deepak.kumar8@shapoorji.com</code></li>
-                <li class="mb-2"><strong>Subject:</strong> Start with <code>BLOG: Your Article Title</code></li>
-                <li class="mb-2"><strong>Body:</strong> Paste your article content (formatting like headings, bold text, and bullet lists is preserved safely).</li>
-                <li class="mb-2"><strong>Attachments:</strong> Attach JPEG, PNG, WebP, or GIF photographs (max 5 MB each, up to 10 photos).</li>
-                <li><strong>Approval:</strong> You will receive a unique Blog ID (e.g. <code>BLOG-1001</code>). Once the administrator replies <code>APPROVE: BLOG-1001</code>, your article goes live automatically.</li>
-            </ol>
-            <div class="d-flex flex-wrap gap-2">
-                <a href="mailto:deepak.kumar8@shapoorji.com?subject=BLOG%3A%20Article%20Title" class="btn btn-primary btn-sm"><i class="fas fa-paper-plane" aria-hidden="true"></i> Open Outlook Draft</a>
-                <button type="button" class="btn btn-soft btn-sm" data-close-guide>Got It</button>
-            </div>
-        </div>
-    </dialog>
 
     <footer class="site-footer">
         <div class="container">

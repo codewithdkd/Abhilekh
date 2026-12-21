@@ -364,3 +364,51 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 
 ### Development Status
 - Session 8 (Cloud Run Deployment): **Completed**
+
+---
+
+## Session 8 — Blog Module v2: OTP Auth, 15-Day Sessions, Auto-Publishing & Threaded Discussions
+
+### Session Information
+- **Date & Time:** 2026-12-21 12:14–12:22 UTC
+- **Development Phase:** Blog Module Enhancement (OTP Auth, Publishing, Multi-Image Upload, Discussions)
+- **Objective:** Restore the blog UI pages from commit `f47021f` and upgrade them in place with Express, Firebase Admin SDK, **Firestore Enterprise** (`abhilekh-blog-db` on Starter Tier `arcane-vault-x52jj`), **Resend HTTP API** email delivery, `@shapoorji.com` 6-digit OTP verification, 15-day server-managed `HttpOnly` sessions, multi-photograph auto-publishing blogs, and threaded comments with owner-only edit/delete and reporting — while keeping all public reading 100% open without login.
+
+### Changes Performed
+- **Provisioned Firestore Enterprise Database:** Created named database `abhilekh-blog-db` in `asia-southeast1` (`--edition=enterprise --free-tier-limited`) without touching other project databases.
+- **Security Rules & Audit:** Authored strict deny-by-default `firestore.rules` (`rules_version = '2';`) and `firebase-blueprint.json`; independently audited by `firebase-rules-auditor` (**Score: 5 / 5**, `0` findings); released to `cloud.firestore/abhilekh-blog-db` (`rulesetName: 77d9c348-9075-472a-848f-62f65e7ee30b`).
+- **Express Backend (`package.json`, `server/`):**
+  - `server/lib/config.js` — Typed `.env` / process env loader.
+  - `server/lib/security.js` — CSPRNG 6-digit OTP, HMAC-SHA256 hashing + constant-time compare, SHA-256 hashed 32-byte session tokens, strict `@shapoorji.com` check, sliding-window rate limiter, allowlist HTML sanitizer, plain-text-to-safe-HTML converter, magic-byte image validator.
+  - `server/lib/firebase.js` — Firebase Admin SDK initializer (`arcane-vault-x52jj`, `abhilekh-blog-db`) + `createCustomToken()` issuer.
+  - `server/lib/mailer.js` — Resend HTTP API client for OTP emails & blog publication confirmations with audit logging and zero plaintext OTP leaks.
+  - `server/lib/storage.js` — `FirestoreBlobStorage` (Cloud Run Starter Tier persistent blobs `<= 680 KB`) + `LocalDiskStorage` for offline dev/tests.
+  - `server/lib/db.js` — Unified `FirestoreRepository` + test `MemoryRepository` covering all 11 collections.
+  - `server/app.js` & `server/index.js` — Express router with `helmet`, credentialed `cors`, `cookie-parser`, `multer@2.x`, CSRF guard (`Origin` + `X-Abhilekh-CSRF: 1`), `abhilekh_session` 15-day `HttpOnly` cookie, OTP auth APIs, public read APIs, auto-publish `POST /api/blogs`, and threaded comment/reply/edit/delete/report APIs.
+  - `server/dev/seed.js` — Seeds 3 sample published articles + photos + threaded discussion.
+  - `server/tests/blog-api.test.js` — Comprehensive integration & security test suite covering all 18 scenarios.
+- **Frontend Upgrades (`js/blog-config.js`, `js/blog.js`, `css/blog.css`, `index.html`, `learning.html`, `learning/blogs.html`, `learning/article.html`):**
+  - Auto-detects same-origin vs GitHub Pages split-origin API base URL.
+  - Zero login popups while reading/browsing/viewing discussions.
+  - Lazy `@shapoorji.com` OTP modal (`<dialog>`) with 60s resend countdown and automatic resume to the exact clicked action.
+  - Employee auth badge chip & `Logout` button inside the Blog module.
+  - Multi-photograph Blog Submission modal with `<canvas>` auto-compression, previews, Remove/Replace/Captions, validation, auto-publish, and published URL confirmation screen.
+  - Threaded Comments & Discussions UI on article pages with Reply, owner-only Edit/Delete, Report, Load More pagination, duplicate-submit guard (`clientRequestId`), and zero `prompt()`/`alert()`.
+
+### Files Modified / Created
+- Created: `firebase-applet-config.json`, `firebase-blueprint.json`, `firestore.rules`, `server/lib/firebase.js`.
+- Updated/Restored: `package.json`, `.env.example`, `server/lib/config.js`, `server/lib/security.js`, `server/lib/mailer.js`, `server/lib/storage.js`, `server/lib/db.js`, `server/app.js`, `server/index.js`, `server/dev/seed.js`, `server/tests/blog-api.test.js`, `js/blog-config.js`, `js/blog.js`, `css/blog.css`, `index.html`, `learning.html`, `learning/blogs.html`, `learning/article.html`, `docs/BLOG_MODULE_ARCHITECTURE.md`, `docs/ABHILEKH_CHANGELOG.md`.
+
+### Testing
+- **Firestore Rules Audit (`firebase-rules-auditor`):** **5 / 5** (`0` findings); released cleanly to `cloud.firestore/abhilekh-blog-db`.
+- **Automated Integration & Security Tests (`npm test`):** **7/7 test groups PASS** (`762ms`) verifying public access, `@shapoorji.com` restriction, CSRF header enforcement, unauthenticated `401` blocking, hashed OTP (never exposed), 60s resend cooldown, wrong/expired/reused OTP rejection, 15-day `HttpOnly` cookie (`Max-Age=1296000`), multi-image PNG+JPEG auto-publish + magic-byte rejection + XSS sanitization, threaded replies + duplicate `clientRequestId` dedup + report, owner-only edit/delete (`403` for other employee), soft-delete preserving threads, logout revocation, and private file blocking (`/.env`, `/firestore.rules`).
+- **Static Checks:** Clean `node --check js/blog.js` & `js/blog-config.js`; **14/14 HTML files** balanced (`0` errors).
+- **Live Browser QA (`http://127.0.0.1:8088`):** Running against seeded Express server.
+
+### Pending Work
+- Set `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `OTP_HMAC_SECRET`, and Firestore/Resend env vars on Cloud Run `abhilekh-blog-api`, then redeploy when ready.
+- Grant `roles/iam.serviceAccountTokenCreator` to Cloud Run SA if `createCustomToken()` is needed on Cloud Run (requires explicit IAM confirmation).
+- End-to-end live email delivery test once Resend domain & API key are provided.
+
+### Development Status
+- Session 8 (Blog Module v2): **Completed** (Cloud Run redeploy & Resend live key pending)

@@ -2,23 +2,22 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
 
-const ROOT_DIR = path.resolve(__dirname, "..", "..");
+const ROOT_DIR = path.resolve(__dirname, "../..");
 
-function loadDotEnv(envFile = path.join(ROOT_DIR, ".env")) {
-  if (!fs.existsSync(envFile)) return;
-  const content = fs.readFileSync(envFile, "utf8");
-  for (const rawLine of content.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith("#")) continue;
-    const eqIdx = line.indexOf("=");
-    if (eqIdx === -1) continue;
-    const key = line.slice(0, eqIdx).trim();
-    let val = line.slice(eqIdx + 1).trim();
-    if (
-      (val.startsWith('"') && val.endsWith('"')) ||
-      (val.startsWith("'") && val.endsWith("'"))
-    ) {
+function loadDotEnv() {
+  const envPath = path.join(ROOT_DIR, ".env");
+  if (!fs.existsSync(envPath)) return;
+  const raw = fs.readFileSync(envPath, "utf8");
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq === -1) continue;
+    const key = trimmed.slice(0, eq).trim();
+    let val = trimmed.slice(eq + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
       val = val.slice(1, -1);
     }
     if (process.env[key] === undefined) {
@@ -27,54 +26,88 @@ function loadDotEnv(envFile = path.join(ROOT_DIR, ".env")) {
   }
 }
 
-function getConfig(overrides = {}) {
+function parseList(raw, fallback = []) {
+  if (!raw || typeof raw !== "string") return fallback;
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function loadConfig(overrides = {}) {
   loadDotEnv();
   const env = { ...process.env, ...overrides };
-
-  const nodeEnv = env.NODE_ENV || "development";
+  const nodeEnv = String(env.NODE_ENV || "development").toLowerCase();
   const isProd = nodeEnv === "production";
-  const enableDevTools = !isProd && String(env.ENABLE_DEV_TOOLS || "").toLowerCase() === "true";
 
-  const port = Number.parseInt(env.PORT || "8080", 10);
-  const maxImageSizeBytes = Number.parseInt(env.MAX_IMAGE_SIZE_BYTES || String(5 * 1024 * 1024), 10);
-  const maxImagesPerBlog = Number.parseInt(env.MAX_IMAGES_PER_BLOG || "10", 10);
+  let appletCfg = {};
+  const appletPath = path.join(ROOT_DIR, "firebase-applet-config.json");
+  if (fs.existsSync(appletPath)) {
+    try {
+      appletCfg = JSON.parse(fs.readFileSync(appletPath, "utf8"));
+    } catch {
+      appletCfg = {};
+    }
+  }
+
+  // Ephemeral fallback ONLY outside production; production must supply OTP_HMAC_SECRET
+  const otpSecret = env.OTP_HMAC_SECRET || (isProd ? "" : crypto.randomBytes(32).toString("hex"));
+
+  const defaultOrigins = [
+    "https://codewithdkd.github.io",
+    "https://abhilekh-blog-api-926628824213.asia-southeast1.run.app",
+    "https://abhilekh-blog-api-275bg4f3ja-as.a.run.app",
+    "http://localhost:8080",
+    "http://127.0.0.1:8080",
+    "http://localhost:8765",
+    "http://127.0.0.1:8765"
+  ];
+
+  const dbBackend = String(env.DB_BACKEND || "firestore").toLowerCase();
+  const storageProvider = String(
+    env.STORAGE_PROVIDER || (dbBackend === "memory" ? "local" : "firestore")
+  ).toLowerCase();
 
   return {
     rootDir: ROOT_DIR,
     nodeEnv,
     isProd,
-    enableDevTools,
-    host: env.HOST || "0.0.0.0",
-    port: Number.isFinite(port) ? port : 8080,
-    siteBaseUrl: String(env.SITE_BASE_URL || "https://codewithdkd.github.io/Abhilekh").replace(/\/+$/, ""),
-    corsAllowedOrigins: String(env.CORS_ALLOWED_ORIGINS || "https://codewithdkd.github.io,http://127.0.0.1:8080,http://localhost:8080")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean),
-    databasePath: path.resolve(ROOT_DIR, env.DATABASE_PATH || "./data/abhilekh.db"),
-    sharedMailboxEmail: String(env.SHARED_MAILBOX_EMAIL || "deepak.kumar8@shapoorji.com").trim().toLowerCase(),
-    adminEmail: String(env.ADMIN_EMAIL || "").trim().toLowerCase(),
-    allowedEmailDomain: String(env.ALLOWED_EMAIL_DOMAIN || "shapoorji.com").trim().toLowerCase().replace(/^@/, ""),
-    webhookSecret: String(env.BLOG_WEBHOOK_SECRET || ""),
-    storageProvider: String(env.STORAGE_PROVIDER || "local").trim().toLowerCase(),
-    uploadDir: path.resolve(ROOT_DIR, env.UPLOAD_DIR || "./data/uploads"),
-    publicUploadBaseUrl: String(env.PUBLIC_UPLOAD_BASE_URL || "/uploads").replace(/\/+$/, ""),
-    maxImageSizeBytes: Number.isFinite(maxImageSizeBytes) ? maxImageSizeBytes : 5 * 1024 * 1024,
-    maxImagesPerBlog: Number.isFinite(maxImagesPerBlog) ? maxImagesPerBlog : 10,
-    r2: {
-      accountId: env.R2_ACCOUNT_ID || "",
-      bucketName: env.R2_BUCKET_NAME || "",
-      publicBaseUrl: String(env.R2_PUBLIC_BASE_URL || "").replace(/\/+$/, ""),
-      accessKeyId: env.R2_ACCESS_KEY_ID || "",
-      secretAccessKey: env.R2_SECRET_ACCESS_KEY || ""
-    },
-    mailMode: String(env.MAIL_MODE || "log").trim().toLowerCase(),
-    mailWebhookUrl: String(env.MAIL_WEBHOOK_URL || "").trim(),
-    mailWebhookSecret: String(env.MAIL_WEBHOOK_SECRET || "").trim(),
-    rateLimitWindowMs: Number.parseInt(env.RATE_LIMIT_WINDOW_MS || "60000", 10),
-    rateLimitPublicMax: Number.parseInt(env.RATE_LIMIT_PUBLIC_MAX || "120", 10),
-    rateLimitWebhookMax: Number.parseInt(env.RATE_LIMIT_WEBHOOK_MAX || "30", 10)
+    port: Number(env.PORT) || 8080,
+    allowedEmailDomain: String(env.ALLOWED_EMAIL_DOMAIN || "shapoorji.com").toLowerCase().replace(/^@/, ""),
+    siteBaseUrl: String(env.SITE_BASE_URL || "https://abhilekh-blog-api-926628824213.asia-southeast1.run.app").replace(/\/+$/, ""),
+    corsAllowedOrigins: parseList(env.CORS_ALLOWED_ORIGINS, defaultOrigins),
+
+    // Firebase / Firestore Enterprise
+    firebaseProjectId: env.FIREBASE_PROJECT_ID || appletCfg.projectId || "arcane-vault-x52jj",
+    firestoreDatabaseId: env.FIRESTORE_DATABASE_ID || appletCfg.firestoreDatabaseId || "abhilekh-blog-db",
+    dbBackend, // "firestore" | "memory" (memory strictly for tests/local offline dev)
+
+    // OTP & 15-day Session Security
+    otpSecret,
+    otpExpirySeconds: Number(env.OTP_EXPIRY_SECONDS) || 300, // 5 minutes
+    otpMaxAttempts: Number(env.OTP_MAX_ATTEMPTS) || 5,
+    otpResendCooldownSeconds: Number(env.OTP_RESEND_COOLDOWN_SECONDS) || 60,
+    sessionCookieName: env.SESSION_COOKIE_NAME || "abhilekh_session",
+    sessionTtlDays: Number(env.SESSION_TTL_DAYS) || 15,
+    sessionTtlMs: (Number(env.SESSION_TTL_DAYS) || 15) * 24 * 60 * 60 * 1000,
+    cookieSameSite: env.COOKIE_SAMESITE || (isProd ? "none" : "lax"),
+    cookieSecure: env.COOKIE_SECURE !== undefined ? env.COOKIE_SECURE === "true" : isProd,
+
+    // Resend Email Delivery
+    resendApiKey: env.RESEND_API_KEY || "",
+    resendFromEmail: env.RESEND_FROM_EMAIL || "Abhilekh D&B <onboarding@resend.dev>",
+    mailMode: String(env.MAIL_MODE || (env.RESEND_API_KEY ? "resend" : "disabled")).toLowerCase(), // "resend" | "test" | "disabled"
+
+    // Image Uploads
+    storageProvider, // "firestore" | "local"
+    uploadDir: path.resolve(ROOT_DIR, env.UPLOAD_DIR || "data/uploads"),
+    maxImagesPerPost: Number(env.MAX_IMAGES_PER_POST) || 10,
+    // Keep individual images <= 680 KB so Firestore blob doc (base64) stays safely below 1 MiB limit
+    maxImageBytes: Number(env.MAX_IMAGE_BYTES) || 680 * 1024,
+
+    // Feature Flags
+    enableDevTools: !isProd && env.ENABLE_DEV_TOOLS === "true"
   };
 }
 
-module.exports = { getConfig, ROOT_DIR };
+module.exports = { loadConfig };

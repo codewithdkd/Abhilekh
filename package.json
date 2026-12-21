@@ -1,18 +1,24 @@
 {
   "name": "abhilekh-blog-platform",
-  "version": "1.0.0",
-  "description": "Abhilekh Design & Build website with modular email-driven Blogs & Updates publishing backend (zero external npm dependencies, Node 22 built-ins).",
+  "version": "2.0.0",
+  "description": "Abhilekh Design & Build website with company-email OTP authentication, 15-day sessions, auto-publishing Blogs & Updates, multi-photo uploads, and threaded discussions backed by Express, Firebase Admin, Firestore Enterprise, and Resend.",
   "private": true,
   "type": "commonjs",
   "engines": {
-    "node": ">=22.5.0"
+    "node": ">=20.0.0"
   },
   "scripts": {
     "start": "node server/index.js",
-    "dev": "ENABLE_DEV_TOOLS=true node server/index.js",
-    "migrate": "node server/scripts/migrate.js",
-    "seed:dev": "ENABLE_DEV_TOOLS=true node server/dev/seed.js",
-    "test": "node --test server/tests/blog-api.test.js",
-    "manage:sender": "node server/scripts/manage-sender.js"
+    "dev": "NODE_ENV=development node server/index.js",
+    "seed:dev": "node server/dev/seed.js",
+    "test": "node --test server/tests/blog-api.test.js"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "firebase-admin": "^13.0.2",
+    "helmet": "^8.0.0",
+    "multer": "^2.5.0"
   }
 }

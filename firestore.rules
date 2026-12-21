@@ -1,0 +1,28 @@
+rules_version = '2';
+
+// Assumed Data Model (Database: abhilekh-blog-db, Firestore Enterprise):
+// - employees/{employeeId}: { email: string, firebaseUid: string, name: string, domain: string, isVerified: bool, createdAt: string, lastVerifiedAt: string, updatedAt: string }
+// - otp_verifications/{employeeId}: { email: string, otpHash: string, attempts: number, usedAt: string|null, expiresAt: string, lastSentAt: string, createdAt: string }
+// - employee_sessions/{tokenHash}: { tokenHash: string, employeeId: string, email: string, employeeName: string, firebaseUid: string, expiresAt: string, revokedAt: string|null, userAgent: string, createdAt: string }
+// - blog_categories/{slug}: { slug: string, name: string, displayOrder: number, createdAt: string }
+// - blogs/{blogId}: { blogId: string, slug: string, title: string, category: string, categorySlug: string, excerpt: string, content: string, contentHtml: string, authorId: string, authorEmail: string, authorName: string, coverImageUrl: string|null, status: string, publishedAt: string, createdAt: string, updatedAt: string }
+// - blog_images/{imageId}: { imageId: string, blogId: string, imageUrl: string, storageKey: string, fileName: string, mimeType: string, fileSize: number, caption: string, altText: string, displayOrder: number, createdAt: string }
+// - blog_image_blobs/{imageId}: { imageId: string, blogId: string, storageKey: string, mimeType: string, sizeBytes: number, dataBase64: string|null, createdAt: string }
+// - comments/{commentId}: { blogId: string, parentId: string|null, employeeId: string, employeeName: string, employeeEmail: string, content: string, clientRequestId: string|null, deleted: bool, createdAt: string, updatedAt: string }
+// - comment_reports/{reportId}: { commentId: string, blogId: string, reporterEmployeeId: string, reporterEmail: string, reason: string, createdAt: string }
+// - email_notification_logs/{mailId}: { type: string, recipientEmail: string, subject: string, referenceId: string|null, status: string, provider: string, providerMessageId: string|null, errorMessage: string|null, loggedAt: string }
+// - counters/{counterId}: { value: number, updatedAt: string }
+//
+// Access Matrix:
+// All client reads and writes go exclusively through the trusted Express + Firebase Admin SDK backend
+// (which enforces @shapoorji.com OTP verification, 15-day server-managed HttpOnly sessions, owner-only edits/deletes,
+// and public read projection without exposing PII such as authorEmail/employeeEmail/otpHash/tokenHash).
+// Direct browser/client SDK access to every collection is DENIED by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

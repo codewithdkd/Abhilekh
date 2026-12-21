@@ -108,9 +108,10 @@
                         <h2 class="section-title mb-1">Blogs &amp; Updates</h2>
                         <p class="section-lead mb-0">Company news, project achievements, construction milestones, employee stories, and technology insights — reviewed before publication.</p>
                     </div>
-                    <div class="d-flex flex-wrap gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <div data-blog-auth-bar></div>
                         <a href="/learning/blogs" class="btn btn-primary"><i class="fas fa-book-open" aria-hidden="true"></i> View All Blogs</a>
-                        <a href="mailto:deepak.kumar8@shapoorji.com?subject=BLOG%3A%20" class="btn btn-soft"><i class="fas fa-paper-plane" aria-hidden="true"></i> Submit via Outlook</a>
+                        <button type="button" class="btn btn-soft" data-open-blog-submit><i class="fas fa-pen-nib" aria-hidden="true"></i> Submit a Blog</button>
                     </div>
                 </div>
 
@@ -121,24 +122,22 @@
                     </div>
                 </div>
 
-                <!-- Outlook Email Submission Callout -->
+                <!-- Employee Contribution Callout -->
                 <div class="submit-callout mt-5">
                     <div class="row g-4 align-items-center">
                         <div class="col-lg-8">
-                            <span class="status-pill status-pill--live mb-2">No Website Login Required</span>
-                            <h3 class="h4 mb-2">Share Your Project Story via Company Outlook</h3>
+                            <span class="status-pill status-pill--live mb-2">Open Reading · Verified Publishing</span>
+                            <h3 class="h4 mb-2">Share Your Project Story &amp; Engineering Insights</h3>
                             <p class="mb-3">
-                                Authorised <strong>@shapoorji.com</strong> employees can submit an article directly from Outlook. Send your email to
-                                <span class="submit-code">deepak.kumar8@shapoorji.com</span> with subject starting with
-                                <span class="submit-code">BLOG: Your Article Title</span> and attach your project photographs.
+                                Everyone can read blogs, view photos, and browse discussions freely without signing in. When you're ready to publish an article or join a discussion, verify your <strong>@shapoorji.com</strong> email with a quick 6-digit OTP—your session stays active for 15 days.
                             </p>
                             <div class="small text-white-50">
                                 <i class="fas fa-shield-alt me-1" aria-hidden="true"></i>
-                                Every submission receives a unique Blog ID and is published only after administrator approval via email.
+                                Upload multiple project photographs with instant previews. Articles publish automatically to the public archive.
                             </div>
                         </div>
                         <div class="col-lg-4 d-flex flex-wrap gap-2 justify-content-lg-end">
-                            <a href="mailto:deepak.kumar8@shapoorji.com?subject=BLOG%3A%20Article%20Title" class="btn btn-light"><i class="fas fa-envelope" aria-hidden="true"></i> Compose Email</a>
+                            <button type="button" class="btn btn-light" data-open-blog-submit><i class="fas fa-pen-nib" aria-hidden="true"></i> Submit a Blog</button>
                             <a href="/learning/blogs" class="btn btn-outline-light">Browse Archive</a>
                         </div>
                     </div>

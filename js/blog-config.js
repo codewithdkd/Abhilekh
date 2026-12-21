@@ -1,11 +1,22 @@
 /**
  * Abhilekh Blogs & Updates — Frontend Configuration
- * Leave apiBaseUrl empty ("") when served by the Abhilekh Node.js backend.
- * When deploying frontend on GitHub Pages, set apiBaseUrl to your hosted API origin, e.g.:
- *   apiBaseUrl: "https://abhilekh-api.example.com"
+ * Auto-uses same-origin ("") when served directly from Express / Cloud Run / localhost
+ * so HttpOnly SameSite=Lax cookies work reliably across all browsers.
+ * When hosted on GitHub Pages (split origin), targets the Cloud Run API origin with credentials.
  */
-window.ABHILEKH_BLOG_CONFIG = {
-  apiBaseUrl: "https://abhilekh-blog-api-926628824213.asia-southeast1.run.app",
-  sharedMailbox: "deepak.kumar8@shapoorji.com",
-  pageSize: 6
-};
+(function () {
+  const host = (typeof location !== "undefined" && location.hostname) || "";
+  const isGitHubPages = host.endsWith("github.io");
+  const isSplitLocalPreview = host === "127.0.0.1" && location.port === "8765";
+
+  window.ABHILEKH_BLOG_CONFIG = {
+    apiBaseUrl: isGitHubPages || isSplitLocalPreview
+      ? "https://abhilekh-blog-api-926628824213.asia-southeast1.run.app"
+      : "",
+    allowedDomain: "shapoorji.com",
+    pageSize: 6,
+    commentsPageSize: 10,
+    maxImages: 10,
+    maxImageBytes: 680 * 1024
+  };
+})();

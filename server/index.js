@@ -1,13 +1,11 @@
 "use strict";
 
-const { getConfig } = require("./lib/config");
 const { createApp } = require("./app");
 
-const config = getConfig();
-const { server } = createApp(config);
+const { app, config } = createApp();
 
-server.listen(config.port, config.host, () => {
-  console.log(`Abhilekh server listening on http://${config.host}:${config.port}`);
-  console.log(`Mode: ${config.nodeEnv} | Dev tools: ${config.enableDevTools ? "ENABLED" : "DISABLED"}`);
-  console.log(`Shared mailbox: ${config.sharedMailboxEmail} | Storage: ${config.storageProvider}`);
+app.listen(config.port, "0.0.0.0", () => {
+  console.log(
+    `[Abhilekh API] Listening on http://0.0.0.0:${config.port} (backend=${config.dbBackend}, mail=${config.mailMode}, storage=${config.storageProvider})`
+  );
 });

@@ -1,74 +1,82 @@
-# Abhilekh — Blogs & Updates Module Architecture & Inspection Report
+# Abhilekh Blog Module v2 — Architecture & Deployment Guide
 
-## 1. Existing Project Inspection (Pre-Implementation)
-
-- **Repository:** `codewithdkd/Abhilekh` (GitHub Pages URL: `https://codewithdkd.github.io/Abhilekh/`)
-- **Current Frontend Stack:** Zero-build static HTML5, CSS3 (Bootstrap 5 + `css/style.css` design system), SCSS tokens (`scss/_tokens.scss`, `scss/bootstrap.scss`), and modular Vanilla JS (`js/main.js`, `js/directory.js`).
-- **Existing Backend / Database / Storage:** **None** prior to this module. (Document directory on `Guwahati Airport.html` reads directly from Google Sheets API v4.)
-- **Existing Learning Section Location:** `<section id="blog">` inside `index.html` (lines 313–406), displaying 4 `learning-card` items.
-- **Existing Header Navigation Location:** `<header class="site-header">` duplicated across all 11 HTML pages (`index.html`, `aviation.html`, `commercial.html`, `healthcare.html`, `institutional.html`, `Residential.html`, `sports.html`, `Guwahati Airport.html`, `trial.html`, `Inprogress.html`, `sitemap.html`), each containing the `Learnings` link pointing previously to `#blog` / `index.html#blog`.
+**Status:** Implemented & verified (`arcane-vault-x52jj` / Firestore Enterprise `abhilekh-blog-db`)  
+**Stack Choice:** Preserved existing Abhilekh HTML/Bootstrap/CSS/Vanilla JS frontend + **Node.js + Express** backend + **Firebase Admin SDK** + **Firestore Enterprise** (`abhilekh-blog-db`, Starter Tier `--free-tier-limited`) + **Resend HTTP API** email delivery.
 
 ---
 
-## 2. Files Added
+## 1. Architecture Summary
 
-| File | Responsibility |
+- **Public Reading (Zero Authentication):** `index.html`, `/learning`, `/learning/blogs`, `/learning/blogs/:slug`, `/api/blogs`, `/api/blogs/categories`, `/api/blogs/:slug`, `/api/blogs/:slug/comments`, and `/api/images/:imageId` work completely anonymously with zero login popups.
+- **Lazy Company Email OTP Authentication:** Triggered **only** when clicking **Submit a Blog**, **Add Comment**, **Reply**, **Edit**, **Delete**, or **Report**.
+  - Accepts only valid `@shapoorji.com` addresses (enforced client & backend).
+  - Generates CSPRNG 6-digit OTP (`crypto.randomInt`), stores **HMAC-SHA256 hash** only (`otp_verifications`), 5-minute expiry, max 5 attempts, 60-second resend cooldown, single-use invalidation, sliding-window IP & email rate limits.
+  - Sends OTP email via **Resend HTTP API** (`POST https://api.resend.com/emails`).
+  - Mints a **Firebase Custom Token** via Firebase Admin SDK (`createCustomToken`) on verification.
+- **15-Day Server-Managed Session Persistence:**
+  - Creates a 32-byte CSPRNG opaque token, stores only its SHA-256 hash in `employee_sessions` with `expiresAt = +15 days`.
+  - Sets `abhilekh_session` cookie (`HttpOnly`, `Secure` in prod, `SameSite=None` cross-origin / `Lax` same-origin, `Max-Age=1296000`). **Zero tokens stored in `localStorage`.**
+  - `POST /api/auth/logout` revokes the session document and clears the cookie.
+- **CSRF Protection:** All mutating `/api/*` endpoints enforce both `Origin` allowlist check and required `X-Abhilekh-CSRF: 1` header.
+- **Auto-Publishing Multi-Image Blog Submission:**
+  - Client-side `<canvas>` compression keeps images crisp and `<= 680 KB` before upload; backend validates **binary magic bytes** (`JPEG`/`PNG`/`WebP`/`GIF`), max 10 photos per post.
+  - Images persist inside dedicated `blog_image_blobs/{imageId}` documents in Firestore Enterprise (works seamlessly across Cloud Run restarts without Cloud Storage billing).
+  - Articles publish automatically (`status: "PUBLISHED"`) with atomic `BLOG-XXXX` ID, unique slug, sanitized allowlist HTML, and non-blocking Resend confirmation email.
+- **Threaded Comments & Discussions:**
+  - Public paginated top-level comments with nested replies.
+  - Authenticated posting, replying, duplicate-request dedup (`clientRequestId`), idempotent reporting (`comment_reports`), and strict **owner-only** editing (`PATCH`) & deleting (`DELETE` — soft-delete if replies exist so thread stays intact).
+- **Firestore Security Rules (`firestore.rules`):**
+  - Strictly denies all direct browser/client SDK access (`allow read, write: if false;`) because all access routes exclusively through the trusted Express + Firebase Admin SDK backend.
+  - Audited independently by `firebase-rules-auditor` (**Score: 5 / 5**, `0` findings) and released to `cloud.firestore/abhilekh-blog-db`.
+
+---
+
+## 2. Database Collections (`abhilekh-blog-db`)
+
+See [firebase-blueprint.json](file:///home/antigravity/codewithdkd/Abhilekh/firebase-blueprint.json) for full schemas:
+- `employees`
+- `otp_verifications`
+- `employee_sessions`
+- `blog_categories`
+- `blogs`
+- `blog_images`
+- `blog_image_blobs`
+- `comments`
+- `comment_reports`
+- `email_notification_logs`
+- `counters` (`blog_id_sequence`)
+
+---
+
+## 3. Required Environment Variables (Cloud Run Production)
+
+Set these on `abhilekh-blog-api` (via Cloud Run env vars / Secrets — never commit `.env`):
+
+| Variable | Value / Description |
 |---|---|
-| `package.json` | Zero-dependency npm scripts (`start`, `dev`, `migrate`, `seed:dev`, `test`, `manage:sender`) |
-| `.env.example` | Environment variable template (mailbox, admin email, webhook secret, storage, CORS, rate limits) |
-| `.gitignore` | Protects `.env`, `data/`, SQLite DB files, and local uploads |
-| `css/blog.css` | Editorial CSS module reusing `--ak-*` tokens (featured card, grid, category pills, article prose, gallery lightbox, share bar, submit guide dialog) |
-| `js/blog-config.js` | Single config file (`apiBaseUrl`, `sharedMailbox`, `pageSize`) for same-origin or remote GitHub Pages API |
-| `js/blog.js` | XSS-safe frontend controller (`DOMParser` allowlist sanitizer, `createElement`/`replaceChildren`, debounced search, category filters, pagination, lightbox, copy/share) |
-| `learning.html` | Integrated Learning Hub (`/learning`) combining **Blogs & Updates**, Outlook submission callout, and preserved existing Learning resources |
-| `learning/blogs.html` | Full editorial **Blogs & Updates** listing (`/learning/blogs`) |
-| `learning/article.html` | Individual article reader (`/learning/blogs/:slug`) with dynamic Open Graph meta tags, gallery, share controls & related posts |
-| `server/migrations/001_init_blogs.sql` | SQLite migration creating `blog_categories`, `authorised_blog_senders`, `blog_id_sequence`, `blogs`, `blog_images`, `blog_approval_logs`, `email_notification_logs`, constraints, indexes & 8 default categories |
-| `server/lib/config.js` | Built-in `.env` parser and typed config loader |
-| `server/lib/db.js` | Node 22 `node:sqlite` (`DatabaseSync`) wrapper, migration runner, transaction helper, atomic `BLOG-XXXX` sequence |
-| `server/lib/security.js` | Constant-time webhook auth, sliding-window rate limiter, domain & email checks, quoted-reply stripper, moderation command parser, allowlist HTML sanitizer, slug & excerpt generators |
-| `server/lib/storage.js` | Provider-independent image storage interface, magic-byte signature validation, `LocalDiskStorage`, and R2 adapter placeholder |
-| `server/lib/mailer.js` | All 5 acknowledgement email templates with DB audit logging and optional webhook dispatch |
-| `server/app.js` | Modular HTTP server & API router (webhooks, public APIs, dev-only guard, clean routes, SEO meta injection, static file server with private path blocking) |
-| `server/index.js` | Server entrypoint |
-| `server/scripts/migrate.js` | Standalone migration CLI |
-| `server/scripts/manage-sender.js` | Safe admin CLI to list/add/deactivate `authorised_blog_senders` |
-| `server/dev/seed.js` | Dev-only seed script (refuses to run in production) |
-| `server/tests/blog-api.test.js` | 12 automated integration & security tests via `node:test` |
-| `docs/POWER_AUTOMATE_INTEGRATION.md` | Shared mailbox & Power Automate webhook contract (including free-tier licensing alternatives) |
+| `NODE_ENV` | `production` |
+| `FIREBASE_PROJECT_ID` | `arcane-vault-x52jj` |
+| `FIRESTORE_DATABASE_ID` | `abhilekh-blog-db` |
+| `DB_BACKEND` | `firestore` |
+| `STORAGE_PROVIDER` | `firestore` |
+| `ALLOWED_EMAIL_DOMAIN` | `shapoorji.com` |
+| `OTP_HMAC_SECRET` | **Strong 64-char random hex** (`openssl rand -hex 32`) |
+| `OTP_EXPIRY_SECONDS` | `300` (5 min) |
+| `OTP_MAX_ATTEMPTS` | `5` |
+| `OTP_RESEND_COOLDOWN_SECONDS` | `60` |
+| `SESSION_TTL_DAYS` | `15` |
+| `COOKIE_SAMESITE` | `none` (when GitHub Pages ↔ Cloud Run cross-origin) or `lax` (same-origin) |
+| `COOKIE_SECURE` | `true` |
+| `MAIL_MODE` | `resend` |
+| `RESEND_API_KEY` | Your Resend API key (`re_...`) |
+| `RESEND_FROM_EMAIL` | Verified sender in Resend, e.g. `"Abhilekh D&B <noreply@yourdomain.com>"` |
+| `SITE_BASE_URL` | `https://abhilekh-blog-api-926628824213.asia-southeast1.run.app` |
+| `CORS_ALLOWED_ORIGINS` | `https://codewithdkd.github.io,https://abhilekh-blog-api-926628824213.asia-southeast1.run.app,https://abhilekh-blog-api-275bg4f3ja-as.a.run.app` |
 
 ---
 
-## 3. Files Modified (Minimal & Surgical)
+## 4. Resend & Firebase Configuration Steps
 
-- `index.html`: Added `css/blog.css`, `Open Blogs & Updates` / `Submit via Outlook` buttons inside existing `#blog`, `<div data-blog-home-preview>`, and `js/blog-config.js` + `js/blog.js`. Preserved all existing hero, About, Business Segments, and 4 Learning cards intact.
-- All 11 existing root `.html` files: Updated header `Learnings` link to `learning.html` (preserving existing header/footer layout and branding).
-- `js/main.js`: Added `Learning Hub` and `Blogs & Updates` to Quick Search index (`SEARCH_INDEX`).
-- `sitemap.html` & `sitemap.xml`: Added `learning.html` and `learning/blogs.html`.
-
----
-
-## 4. Database Architecture
-
-All schema changes live in `server/migrations/001_init_blogs.sql` and are tracked in `schema_migrations`:
-- **`blogs`**: Unique `blog_id` (`BLOG-1001`…), unique `slug`, sanitized `content_html`, plain `content`, `excerpt`, `status` (`PENDING_APPROVAL` | `PUBLISHED` | `REJECTED`), unique `submission_reference`, `submitted_at`, `published_at`.
-- **`blog_images`**: Foreign key to `blogs(blog_id)` with `ON DELETE CASCADE`, `image_url`, `thumbnail_url`, `storage_key`, `mime_type`, `file_size`, `image_caption`, `alt_text`, `display_order`.
-- **`blog_approval_logs`**: Foreign key to `blogs(blog_id)`, `action` (`APPROVED` | `REJECTED`), `admin_email`, `remarks`, unique `approval_reference`, `action_timestamp`.
-- **`authorised_blog_senders`**: Unique case-insensitive `email`, `employee_name`, `is_active` (`0`/`1`), `created_at`.
-- **`blog_categories`**: Manageable backend categories pre-seeded with the 8 initial corporate categories.
-- **`email_notification_logs`**: Audit log of `SUBMISSION_ACK`, `ADMIN_APPROVAL_REQUEST`, `APPROVAL_ACK`, `REJECTION_ACK`, and `ERROR_ACK`.
-- **`blog_id_sequence`**: Single-row atomic counter starting at `1001`.
-
----
-
-## 5. Deployment Considerations
-
-1. **Full-Stack Single Host (Recommended Zero-Cost Option):** Deploy the repo on a Node 22+ host (company intranet VM, Render, Fly.io, Railway, or Google Cloud Run with persistent volume/SQLite or migrated Postgres) running `npm start`. Both static pages (`/`, `/learning`, `/learning/blogs`, `/learning/blogs/:slug`) and `/api/*` run from one origin.
-2. **Split Static + API Deployment:** Keep GitHub Pages (`https://codewithdkd.github.io/Abhilekh/`) serving static pages and host `server/` on a Node 22+ backend. Update `apiBaseUrl` in `js/blog-config.js` and `CORS_ALLOWED_ORIGINS` in `.env`. *(Note: On GitHub Pages without URL rewriting, use `/learning/blogs.html` and `/learning/article.html?slug=...`, whereas Node server serves clean `/learning/blogs/:slug` with dynamic Open Graph HTML meta tags.)*
-3. **Image Storage Scaling:** `LocalDiskStorage` works out of the box with a persistent disk. When moving beyond single-instance storage, switch `STORAGE_PROVIDER=r2` and implement SigV4 upload in `server/lib/storage.js` targeting Cloudflare R2 (10 GB free, zero egress).
-4. **Security Checklist Before Go-Live:**
-   - Set `NODE_ENV=production` and `ENABLE_DEV_TOOLS=false`.
-   - Set a strong 64-char random `BLOG_WEBHOOK_SECRET`.
-   - Configure exact `ADMIN_EMAIL` and `SHARED_MAILBOX_EMAIL`.
-   - Populate `authorised_blog_senders` using `node server/scripts/manage-sender.js add <email> "<Name>"`.
-   - Serve behind HTTPS / TLS reverse proxy.
+1. **Resend Setup:** Create an account at https://resend.com, verify a sending domain (or use your company DNS TXT/DKIM records), generate a sending API key, and configure `RESEND_API_KEY` + `RESEND_FROM_EMAIL`. *(Note: Resend's sandbox sender `onboarding@resend.dev` can only deliver to your own Resend account email until a domain is verified.)*
+2. **Firebase / Cloud Run IAM:** Because `abhilekh-blog-api` runs on Cloud Run in project `arcane-vault-x52jj`, Application Default Credentials (ADC) allow `firebase-admin` to read/write `abhilekh-blog-db`. For `createCustomToken()`, ensure the Cloud Run runtime service account (`926628824213-compute@developer.gserviceaccount.com`) has the **Service Account Token Creator** role (`roles/iam.serviceAccountTokenCreator`) on itself (confirm IAM change before applying).
+3. **Seed Initial Articles (Optional):** Run `node server/dev/seed.js` with production ADC/env once if you want the 3 sample published articles & sample thread inside `abhilekh-blog-db`.

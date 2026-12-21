@@ -1,9 +1,4 @@
-/* ============================================================================
-   Abhilekh — Editorial Blogs & Updates Module Stylesheet
-   Reuses design tokens (--ak-*) from css/style.css for seamless brand match.
-   ============================================================================ */
-
-/* Sub-nav pills inside Learning section */
+/* Append/replace complete Blog Module stylesheet including OTP modal, Publish form, Upload previews, and Threaded Discussions */
 .learning-subnav {
   display: inline-flex;
   flex-wrap: wrap;
@@ -34,7 +29,46 @@
   color: #ffffff;
 }
 
-/* Outlook Submission Callout Banner */
+/* Contributor Auth Status Chip */
+.auth-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.32rem 0.45rem 0.32rem 0.8rem;
+  background: var(--ak-live-bg);
+  color: var(--ak-live-text);
+  border: 1px solid var(--ak-live-border);
+  border-radius: var(--ak-radius-pill);
+  font-size: 0.82rem;
+  font-weight: 600;
+  max-width: 100%;
+}
+
+.auth-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+
+.auth-chip-logout {
+  border: 0;
+  background: #ffffff;
+  color: var(--ak-text-secondary);
+  border-radius: var(--ak-radius-pill);
+  padding: 0.22rem 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all var(--ak-t-fast) var(--ak-ease);
+}
+
+.auth-chip-logout:hover {
+  background: var(--ak-danger-bg);
+  color: var(--ak-danger-text);
+}
+
+/* Callout Banner */
 .submit-callout {
   background: linear-gradient(125deg, var(--ak-navy) 0%, #0b4a73 100%);
   color: #e2e8f0;
@@ -45,17 +79,6 @@
 
 .submit-callout h3,
 .submit-callout h2 {
-  color: #ffffff;
-}
-
-.submit-code {
-  display: inline-block;
-  font-family: var(--ak-font-mono);
-  font-size: 0.84rem;
-  padding: 0.22rem 0.55rem;
-  border-radius: var(--ak-radius-xs);
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.22);
   color: #ffffff;
 }
 
@@ -110,22 +133,12 @@
   margin-bottom: 0.75rem;
 }
 
-.blog-featured-title a {
-  color: inherit;
-}
-
-.blog-featured-title a:hover {
-  color: var(--ak-primary);
-}
+.blog-featured-title a { color: inherit; }
+.blog-featured-title a:hover { color: var(--ak-primary); }
 
 @media (max-width: 991.98px) {
-  .blog-featured {
-    grid-template-columns: 1fr;
-  }
-  .blog-featured-media {
-    min-height: 240px;
-    aspect-ratio: 16 / 9;
-  }
+  .blog-featured { grid-template-columns: 1fr; }
+  .blog-featured-media { min-height: 240px; aspect-ratio: 16 / 9; }
 }
 
 /* Blog Grid Cards */
@@ -162,9 +175,7 @@
   transition: transform 420ms var(--ak-ease);
 }
 
-.blog-card:hover .blog-card-media img {
-  transform: scale(1.04);
-}
+.blog-card:hover .blog-card-media img { transform: scale(1.04); }
 
 .blog-card-placeholder {
   width: 100%;
@@ -207,13 +218,8 @@
   margin-bottom: 0.5rem;
 }
 
-.blog-card-title a {
-  color: inherit;
-}
-
-.blog-card-title a:hover {
-  color: var(--ak-primary);
-}
+.blog-card-title a { color: inherit; }
+.blog-card-title a:hover { color: var(--ak-primary); }
 
 .blog-card-excerpt {
   font-size: 0.9rem;
@@ -312,9 +318,7 @@
   display: block;
 }
 
-.article-header {
-  margin-bottom: 1.75rem;
-}
+.article-header { margin-bottom: 1.75rem; }
 
 .article-title {
   font-size: clamp(1.75rem, 3.6vw, 2.5rem);
@@ -356,19 +360,9 @@
   color: var(--ak-text-secondary);
 }
 
-.article-prose p {
-  margin-bottom: 1.25rem;
-}
-
-.article-prose ul,
-.article-prose ol {
-  margin-bottom: 1.25rem;
-  padding-inline-start: 1.5rem;
-}
-
-.article-prose li {
-  margin-bottom: 0.45rem;
-}
+.article-prose p { margin-bottom: 1.25rem; }
+.article-prose ul, .article-prose ol { margin-bottom: 1.25rem; padding-inline-start: 1.5rem; }
+.article-prose li { margin-bottom: 0.45rem; }
 
 .article-prose blockquote {
   margin: 1.5rem 0;
@@ -380,9 +374,7 @@
   font-style: italic;
 }
 
-.article-prose h2,
-.article-prose h3,
-.article-prose h4 {
+.article-prose h2, .article-prose h3, .article-prose h4 {
   margin-top: 2rem;
   margin-bottom: 0.75rem;
   color: var(--ak-text);
@@ -424,7 +416,6 @@
   color: var(--ak-text-body);
 }
 
-/* Share Controls */
 .share-bar {
   display: flex;
   flex-wrap: wrap;
@@ -432,6 +423,207 @@
   gap: 0.5rem;
 }
 
+/* Native Modal Dialogs (OTP Verification, Blog Publish, Lightbox) */
+.blog-modal {
+  width: min(94vw, 540px);
+  max-height: 92vh;
+  border: 1px solid var(--ak-border);
+  border-radius: var(--ak-radius-xl);
+  padding: 0;
+  background: var(--ak-surface);
+  color: var(--ak-text);
+  box-shadow: var(--ak-shadow-lg);
+  overflow: hidden;
+}
+
+.blog-modal--wide {
+  width: min(95vw, 760px);
+}
+
+.blog-modal::backdrop {
+  background: rgba(15, 36, 48, 0.62);
+  backdrop-filter: blur(4px);
+}
+
+.blog-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 1.4rem;
+  border-bottom: 1px solid var(--ak-border);
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+}
+
+.blog-modal-body {
+  padding: 1.4rem;
+  overflow-y: auto;
+  max-height: calc(92vh - 70px);
+}
+
+.otp-input {
+  font-family: var(--ak-font-mono);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  text-align: center;
+  padding: 0.65rem 1rem;
+}
+
+/* Multi-Image Upload Dropzone & Preview Grid */
+.upload-dropzone {
+  border: 2px dashed var(--ak-border-strong);
+  border-radius: var(--ak-radius-lg);
+  background: var(--ak-bg);
+  padding: 1.4rem;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--ak-t-fast) var(--ak-ease), background-color var(--ak-t-fast) var(--ak-ease);
+}
+
+.upload-dropzone:hover,
+.upload-dropzone.is-dragover {
+  border-color: var(--ak-primary);
+  background: var(--ak-primary-soft);
+}
+
+.upload-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.9rem;
+}
+
+.upload-preview-card {
+  background: var(--ak-surface);
+  border: 1px solid var(--ak-border);
+  border-radius: var(--ak-radius-md);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.upload-preview-card img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  display: block;
+}
+
+.upload-preview-meta {
+  padding: 0.55rem;
+  display: grid;
+  gap: 0.4rem;
+}
+
+/* Threaded Discussions & Comments */
+.comments-section {
+  margin-top: 3rem;
+  padding-top: 2.25rem;
+  border-top: 1px solid var(--ak-border);
+}
+
+.comment-composer {
+  background: var(--ak-bg);
+  border: 1px solid var(--ak-border);
+  border-radius: var(--ak-radius-lg);
+  padding: 1.1rem 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.comment-card {
+  background: var(--ak-surface);
+  border: 1px solid var(--ak-border);
+  border-radius: var(--ak-radius-lg);
+  padding: 1rem 1.2rem;
+}
+
+.comment-card--deleted {
+  background: var(--ak-bg);
+  border-style: dashed;
+}
+
+.comment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+}
+
+.comment-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--ak-primary-soft);
+  color: var(--ak-primary-dark);
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.comment-body {
+  font-size: 0.95rem;
+  color: var(--ak-text-secondary);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin-bottom: 0.65rem;
+}
+
+.comment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.comment-action-btn {
+  border: 0;
+  background: transparent;
+  color: var(--ak-text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.25rem 0.55rem;
+  border-radius: var(--ak-radius-xs);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  transition: all var(--ak-t-fast) var(--ak-ease);
+}
+
+.comment-action-btn:hover {
+  background: var(--ak-primary-soft);
+  color: var(--ak-primary-dark);
+}
+
+.comment-action-btn--danger:hover {
+  background: var(--ak-danger-bg);
+  color: var(--ak-danger-text);
+}
+
+.comment-replies {
+  margin-top: 0.85rem;
+  margin-inline-start: 1.25rem;
+  padding-inline-start: 1rem;
+  border-inline-start: 2px solid var(--ak-border);
+  display: grid;
+  gap: 0.75rem;
+}
+
+.comment-inline-form {
+  margin-top: 0.75rem;
+  padding: 0.85rem;
+  background: var(--ak-bg);
+  border: 1px solid var(--ak-border);
+  border-radius: var(--ak-radius-md);
+}
+
+/* Lightbox */
 .lightbox-dialog {
   width: min(94vw, 960px);
   border: 0;
@@ -464,18 +656,27 @@
   padding: 0.85rem 1.25rem;
 }
 
-/* Modal Guide Dialog */
-.guide-dialog {
-  width: min(92vw, 620px);
-  border: 1px solid var(--ak-border);
-  border-radius: var(--ak-radius-lg);
-  padding: 0;
-  background: var(--ak-surface);
-  color: var(--ak-text);
-  box-shadow: var(--ak-shadow-lg);
+.blog-feedback {
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--ak-radius-sm);
+  font-size: 0.875rem;
+  font-weight: 500;
 }
 
-.guide-dialog::backdrop {
-  background: rgba(15, 36, 48, 0.58);
-  backdrop-filter: blur(4px);
+.blog-feedback--error {
+  background: var(--ak-danger-bg);
+  color: var(--ak-danger-text);
+  border: 1px solid var(--ak-danger-border);
+}
+
+.blog-feedback--success {
+  background: var(--ak-live-bg);
+  color: var(--ak-live-text);
+  border: 1px solid var(--ak-live-border);
+}
+
+.blog-feedback--info {
+  background: var(--ak-info-bg);
+  color: var(--ak-info-text);
+  border: 1px solid var(--ak-info-border);
 }

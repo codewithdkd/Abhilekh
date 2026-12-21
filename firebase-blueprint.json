@@ -1,0 +1,152 @@
+{
+  "projectId": "arcane-vault-x52jj",
+  "databaseId": "abhilekh-blog-db",
+  "edition": "enterprise",
+  "accessPattern": "backend-only (Express + Firebase Admin SDK; zero direct client SDK reads/writes)",
+  "entities": {
+    "employees": {
+      "key": "spcl_<sha256(email)[0..24]>",
+      "fields": {
+        "email": "string (required, @shapoorji.com)",
+        "firebaseUid": "string (required, immutable)",
+        "name": "string (<= 100)",
+        "domain": "string (shapoorji.com)",
+        "isVerified": "boolean",
+        "createdAt": "ISO timestamp",
+        "lastVerifiedAt": "ISO timestamp",
+        "updatedAt": "ISO timestamp"
+      }
+    },
+    "otp_verifications": {
+      "key": "spcl_<sha256(email)[0..24]>",
+      "fields": {
+        "email": "string",
+        "otpHash": "string (HMAC-SHA256 hex; never plaintext)",
+        "attempts": "number (max 5)",
+        "usedAt": "ISO timestamp | null",
+        "expiresAt": "ISO timestamp (+5 min)",
+        "lastSentAt": "ISO timestamp (60s cooldown)",
+        "createdAt": "ISO timestamp"
+      }
+    },
+    "employee_sessions": {
+      "key": "sha256(rawSessionToken)",
+      "fields": {
+        "tokenHash": "string",
+        "employeeId": "string (FK -> employees)",
+        "email": "string",
+        "employeeName": "string",
+        "firebaseUid": "string",
+        "expiresAt": "ISO timestamp (+15 days)",
+        "revokedAt": "ISO timestamp | null",
+        "userAgent": "string",
+        "createdAt": "ISO timestamp"
+      }
+    },
+    "blog_categories": {
+      "key": "slug",
+      "fields": {
+        "slug": "string",
+        "name": "string",
+        "displayOrder": "number",
+        "createdAt": "ISO timestamp"
+      }
+    },
+    "blogs": {
+      "key": "BLOG-XXXX",
+      "fields": {
+        "blogId": "string (PK)",
+        "slug": "string (unique)",
+        "title": "string",
+        "category": "string",
+        "categorySlug": "string (FK -> blog_categories)",
+        "excerpt": "string",
+        "content": "string",
+        "contentHtml": "string (allowlist sanitized)",
+        "authorId": "string (FK -> employees)",
+        "authorEmail": "string (private; never returned publicly)",
+        "authorName": "string",
+        "coverImageUrl": "string | null",
+        "status": "PUBLISHED",
+        "publishedAt": "ISO timestamp",
+        "createdAt": "ISO timestamp",
+        "updatedAt": "ISO timestamp"
+      }
+    },
+    "blog_images": {
+      "key": "img_<randomHex>",
+      "fields": {
+        "imageId": "string (PK)",
+        "blogId": "string (FK -> blogs)",
+        "imageUrl": "string (/api/images/<imageId>)",
+        "storageKey": "string",
+        "fileName": "string",
+        "mimeType": "string",
+        "fileSize": "number (<= 680 KB)",
+        "caption": "string",
+        "altText": "string",
+        "displayOrder": "number",
+        "createdAt": "ISO timestamp"
+      }
+    },
+    "blog_image_blobs": {
+      "key": "img_<randomHex>",
+      "fields": {
+        "imageId": "string (PK)",
+        "blogId": "string (FK -> blogs)",
+        "storageKey": "string",
+        "mimeType": "string",
+        "sizeBytes": "number",
+        "dataBase64": "string | null",
+        "createdAt": "ISO timestamp"
+      }
+    },
+    "comments": {
+      "key": "cmt_<randomHex>",
+      "fields": {
+        "blogId": "string (FK -> blogs)",
+        "parentId": "string | null (FK -> comments for threaded replies)",
+        "employeeId": "string (FK -> employees)",
+        "employeeName": "string",
+        "employeeEmail": "string (private; never returned publicly)",
+        "content": "string (<= 2000 chars)",
+        "clientRequestId": "string | null (idempotency)",
+        "deleted": "boolean (soft delete when replies exist)",
+        "createdAt": "ISO timestamp",
+        "updatedAt": "ISO timestamp"
+      }
+    },
+    "comment_reports": {
+      "key": "<commentId>_<reporterEmployeeId>",
+      "fields": {
+        "commentId": "string (FK -> comments)",
+        "blogId": "string (FK -> blogs)",
+        "reporterEmployeeId": "string (FK -> employees)",
+        "reporterEmail": "string (private)",
+        "reason": "string (<= 400 chars)",
+        "createdAt": "ISO timestamp"
+      }
+    },
+    "email_notification_logs": {
+      "key": "mail_<randomHex>",
+      "fields": {
+        "type": "OTP_VERIFICATION | BLOG_PUBLISHED",
+        "recipientEmail": "string",
+        "subject": "string (redacted for OTP)",
+        "referenceId": "string | null",
+        "status": "SENT | FAILED | DISABLED",
+        "provider": "resend | test | disabled",
+        "providerMessageId": "string | null",
+        "errorMessage": "string | null",
+        "loggedAt": "ISO timestamp"
+      }
+    },
+    "counters": {
+      "key": "blog_id_sequence",
+      "fields": {
+        "value": "number",
+        "updatedAt": "ISO timestamp"
+      }
+    }
+  }
+}

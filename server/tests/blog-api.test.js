@@ -2,381 +2,371 @@
 
 const { describe, it, before, after } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
 const { createApp } = require("../app");
+const { loadConfig } = require("../lib/config");
+const { hashOtp } = require("../lib/security");
+const { seed } = require("../dev/seed");
 
-// Valid 1x1 PNG bytes
-const VALID_PNG_BASE64 =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+// Minimal valid 1x1 PNG buffer
+const TINY_PNG = Buffer.from(
+  "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082",
+  "hex"
+);
 
-const SECRET = "test-webhook-secret-with-plenty-of-entropy-12345";
-const ADMIN_EMAIL = "deepak.kumar8@shapoorji.com";
-const SENDER_EMAIL = "engineer@shapoorji.com";
+// Minimal valid JPEG magic bytes buffer
+const TINY_JPG = Buffer.from([
+  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0xff, 0xd9
+]);
 
-describe("Abhilekh Blogs & Updates Backend API", () => {
-  let tmpDir;
-  let app;
+function extractOtpFromOutbox(mailer, email) {
+  const mails = mailer.testOutbox.filter((m) => m.to === email && m.type === "OTP_VERIFICATION");
+  assert.ok(mails.length > 0, `Expected OTP email sent to ${email}`);
+  const last = mails[mails.length - 1];
+  const m = last.text.match(/\b(\d{6})\b/);
+  assert.ok(m, "OTP code not found in test email text");
+  return m[1];
+}
+
+function getSetCookie(res) {
+  const list = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
+  if (!list.length) return "";
+  return list[0];
+}
+
+describe("Abhilekh Blog Module — OTP Auth, 15-Day Sessions, Auto-Publish & Threaded Discussions", () => {
+  let server;
   let baseUrl;
-  let blog1Id;
-  let blog1Slug;
-  let blog2Id;
-
-  const webhookHeaders = {
-    "Content-Type": "application/json",
-    "X-Webhook-Secret": SECRET
-  };
+  let ctx;
 
   before(async () => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "abhilekh-blog-test-"));
-    app = createApp({
-      rootDir: path.resolve(__dirname, "..", ".."),
-      nodeEnv: "development",
-      isProd: false,
-      enableDevTools: true,
-      host: "127.0.0.1",
-      port: 0,
-      siteBaseUrl: "https://codewithdkd.github.io/Abhilekh",
-      corsAllowedOrigins: ["http://127.0.0.1:8080"],
-      databasePath: path.join(tmpDir, "test.db"),
-      sharedMailboxEmail: "deepak.kumar8@shapoorji.com",
-      adminEmail: ADMIN_EMAIL,
-      allowedEmailDomain: "shapoorji.com",
-      webhookSecret: SECRET,
-      storageProvider: "local",
-      uploadDir: path.join(tmpDir, "uploads"),
-      publicUploadBaseUrl: "/uploads",
-      maxImageSizeBytes: 1024 * 100, // 100 KB for fast size-limit tests
-      maxImagesPerBlog: 3,
-      mailMode: "log",
-      rateLimitWindowMs: 60000,
-      rateLimitPublicMax: 200,
-      rateLimitWebhookMax: 100
+    const config = loadConfig({
+      NODE_ENV: "test",
+      DB_BACKEND: "memory",
+      STORAGE_PROVIDER: "local",
+      MAIL_MODE: "test",
+      OTP_HMAC_SECRET: "test-secret-key-at-least-32-chars-long-0123456789",
+      OTP_RESEND_COOLDOWN_SECONDS: "60",
+      OTP_EXPIRY_SECONDS: "300",
+      OTP_MAX_ATTEMPTS: "5",
+      SESSION_TTL_DAYS: "15",
+      COOKIE_SECURE: "false",
+      COOKIE_SAMESITE: "lax",
+      UPLOAD_DIR: "/tmp/abhilekh-test-uploads"
     });
+    ctx = createApp({ config });
+    await seed({ config, context: ctx });
 
-    await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
-    baseUrl = `http://127.0.0.1:${app.server.address().port}`;
+    await new Promise((resolve) => {
+      server = ctx.app.listen(0, "127.0.0.1", () => {
+        baseUrl = `http://127.0.0.1:${server.address().port}`;
+        resolve();
+      });
+    });
+  });
 
-    // Register authorised test sender
-    const seedSender = await fetch(`${baseUrl}/api/dev/senders`, {
+  after(async () => {
+    if (server) await new Promise((resolve) => server.close(resolve));
+  });
+
+  const csrfHeaders = { "X-Abhilekh-CSRF": "1" };
+
+  it("1–3. Public visitors can browse main site, blogs, articles, and comments without auth", async () => {
+    const homeRes = await fetch(`${baseUrl}/index.html`);
+    assert.equal(homeRes.status, 200);
+
+    const blogsRes = await fetch(`${baseUrl}/api/blogs`);
+    assert.equal(blogsRes.status, 200);
+    const blogsData = await blogsRes.json();
+    assert.ok(blogsData.items.length >= 3);
+
+    const slug = blogsData.items[0].slug;
+    const articleRes = await fetch(`${baseUrl}/api/blogs/${encodeURIComponent(slug)}`);
+    assert.equal(articleRes.status, 200);
+    const articleData = await articleRes.json();
+    assert.equal(articleData.article.author_email, undefined, "Must NOT expose authorEmail publicly");
+
+    const commentsRes = await fetch(`${baseUrl}/api/blogs/${encodeURIComponent(slug)}/comments`);
+    assert.equal(commentsRes.status, 200);
+    const commentsData = await commentsRes.json();
+    assert.ok(Array.isArray(commentsData.items));
+
+    const meRes = await fetch(`${baseUrl}/api/auth/me`);
+    const meData = await meRes.json();
+    assert.equal(meData.authenticated, false);
+  });
+
+  it("5. Non-@shapoorji.com email domains are rejected", async () => {
+    const res = await fetch(`${baseUrl}/api/auth/request-otp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...csrfHeaders },
+      body: JSON.stringify({ email: "attacker@gmail.com" })
+    });
+    assert.equal(res.status, 400);
+  });
+
+  it("CSRF header is enforced on state-changing endpoints", async () => {
+    const res = await fetch(`${baseUrl}/api/auth/request-otp`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: SENDER_EMAIL, employee_name: "Test Engineer", is_active: true })
-    });
-    assert.equal(seedSender.status, 200);
-  });
-
-  after(() => {
-    app.server.close();
-    app.db.close();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  });
-
-  it("rejects unauthenticated webhook submissions (401)", async () => {
-    const res = await fetch(`${baseUrl}/api/blogs/email-submit`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sender_email: SENDER_EMAIL, subject: "BLOG: Nope", content: "Content long enough" })
-    });
-    assert.equal(res.status, 401);
-  });
-
-  it("rejects external domain sender (403) and logs ERROR_ACK", async () => {
-    const res = await fetch(`${baseUrl}/api/blogs/email-submit`, {
-      method: "POST",
-      headers: webhookHeaders,
-      body: JSON.stringify({
-        sender_email: "outsider@gmail.com",
-        subject: "BLOG: External Try",
-        content: "Attempting external submission."
-      })
+      body: JSON.stringify({ email: "test@shapoorji.com" })
     });
     assert.equal(res.status, 403);
   });
 
-  it("rejects unlisted @shapoorji.com sender not in authorised_blog_senders (403)", async () => {
-    const res = await fetch(`${baseUrl}/api/blogs/email-submit`, {
+  it("17. Unauthenticated users cannot publish blogs or post comments", async () => {
+    const blogRes = await fetch(`${baseUrl}/api/blogs`, {
       method: "POST",
-      headers: webhookHeaders,
-      body: JSON.stringify({
-        sender_email: "unlisted@shapoorji.com",
-        subject: "BLOG: Unlisted Employee",
-        content: "Not in authorised senders table."
-      })
+      headers: csrfHeaders
     });
-    assert.equal(res.status, 403);
+    assert.equal(blogRes.status, 401);
+
+    const list = await (await fetch(`${baseUrl}/api/blogs`)).json();
+    const cmtRes = await fetch(`${baseUrl}/api/blogs/${list.items[0].slug}/comments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...csrfHeaders },
+      body: JSON.stringify({ content: "Unauthorized comment attempt" })
+    });
+    assert.equal(cmtRes.status, 401);
   });
 
-  it("rejects missing BLOG: prefix (400)", async () => {
-    const res = await fetch(`${baseUrl}/api/blogs/email-submit`, {
+  it("4, 7, 9. Valid @shapoorji.com receives hashed OTP (never exposed), cooldown enforced, wrong OTP rejected", async () => {
+    const email = "employee.one@shapoorji.com";
+    const reqRes = await fetch(`${baseUrl}/api/auth/request-otp`, {
       method: "POST",
-      headers: webhookHeaders,
-      body: JSON.stringify({
-        sender_email: SENDER_EMAIL,
-        subject: "Normal Subject Without Prefix",
-        content: "This should not be saved as a blog."
-      })
+      headers: { "Content-Type": "application/json", ...csrfHeaders },
+      body: JSON.stringify({ email })
     });
-    assert.equal(res.status, 400);
+    assert.equal(reqRes.status, 200);
+    const reqBody = await reqRes.json();
+    assert.equal(reqBody.otp, undefined, "OTP must NEVER appear in API response");
+    assert.equal(reqBody.cooldownSeconds, 60);
+
+    // Resend within 60s blocked
+    const resendRes = await fetch(`${baseUrl}/api/auth/request-otp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...csrfHeaders },
+      body: JSON.stringify({ email })
+    });
+    assert.equal(resendRes.status, 429);
+
+    // DB stores HMAC hash, NOT plaintext OTP
+    const otp = extractOtpFromOutbox(ctx.mailer, email);
+    const challenge = await ctx.db.getOtpChallenge(email);
+    assert.notEqual(challenge.otpHash, otp);
+    assert.equal(challenge.otpHash, hashOtp(email, otp, ctx.config.otpSecret));
+
+    // Incorrect OTP rejected
+    const badOtp = otp === "000000" ? "111111" : "000000";
+    const badRes = await fetch(`${baseUrl}/api/auth/verify-otp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...csrfHeaders },
+      body: JSON.stringify({ email, otp: badOtp })
+    });
+    assert.equal(badRes.status, 400);
   });
 
-  it("rejects disguised malicious attachment with mismatched magic bytes (400)", async () => {
-    const fakeBytes = Buffer.from("<script>alert(1)</script>").toString("base64");
-    const res = await fetch(`${baseUrl}/api/blogs/email-submit`, {
+  it("8. Expired OTP is rejected", async () => {
+    const email = "expired.user@shapoorji.com";
+    await fetch(`${baseUrl}/api/auth/request-otp`, {
       method: "POST",
-      headers: webhookHeaders,
-      body: JSON.stringify({
-        sender_email: SENDER_EMAIL,
-        subject: "BLOG: Bad Attachment Test",
-        content: "Testing attachment signature verification.",
-        attachments: [{ filename: "evil.png", mime_type: "image/png", content_base64: fakeBytes }]
-      })
+      headers: { "Content-Type": "application/json", ...csrfHeaders },
+      body: JSON.stringify({ email })
     });
-    assert.equal(res.status, 400);
+    const otp = extractOtpFromOutbox(ctx.mailer, email);
+    const challenge = await ctx.db.getOtpChallenge(email);
+    challenge.expiresAt = new Date(Date.now() - 10_000).toISOString();
+
+    const verRes = await fetch(`${baseUrl}/api/auth/verify-otp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...csrfHeaders },
+      body: JSON.stringify({ email, otp })
+    });
+    assert.equal(verRes.status, 400);
   });
 
-  it("rejects oversized attachment (400)", async () => {
-    const bigPng = Buffer.alloc(150 * 1024, 0);
-    bigPng[0] = 0x89; bigPng[1] = 0x50; bigPng[2] = 0x4e; bigPng[3] = 0x47;
-    const res = await fetch(`${baseUrl}/api/blogs/email-submit`, {
+  it("6, 10, 12, 13, 14, 15, 16, 11. Full OTP login, 15-day cookie, multi-image auto-publish, threaded comments, owner-only enforcement, logout revocation", async () => {
+    const emailA = "author.a@shapoorji.com";
+    await fetch(`${baseUrl}/api/auth/request-otp`, {
       method: "POST",
-      headers: webhookHeaders,
-      body: JSON.stringify({
-        sender_email: SENDER_EMAIL,
-        subject: "BLOG: Oversized Image",
-        content: "Testing image size enforcement.",
-        attachments: [{ filename: "huge.png", mime_type: "image/png", content_base64: bigPng.toString("base64") }]
-      })
+      headers: { "Content-Type": "application/json", ...csrfHeaders },
+      body: JSON.stringify({ email: emailA })
     });
-    assert.equal(res.status, 400);
-  });
+    const otpA = extractOtpFromOutbox(ctx.mailer, emailA);
 
-  it("accepts valid submission with image, sanitizes XSS HTML, generates BLOG-1001 as PENDING_APPROVAL", async () => {
-    // Valid 1x1 JPEG bytes
-    const VALID_JPEG_BASE64 = Buffer.from([
-      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x01, 0x00, 0x48,
-      0x00, 0x48, 0x00, 0x00, 0xff, 0xd9
-    ]).toString("base64");
-
-    const res = await fetch(`${baseUrl}/api/blogs/email-submit`, {
+    const verA = await fetch(`${baseUrl}/api/auth/verify-otp`, {
       method: "POST",
-      headers: webhookHeaders,
-      body: JSON.stringify({
-        sender_email: SENDER_EMAIL,
-        author_name: "Test Engineer",
-        category: "Project Achievements",
-        subject: "BLOG: Completion of HVAC Installation at New Hospital",
-        submission_reference: "msg-unique-001",
-        content: `<p>Successful completion of HVAC installation and testing.</p><script>alert('xss')</script><p onclick="evil()">Read <a href="javascript:alert(1)">bad</a> and <a href="https://example.com">good</a>.</p>`,
-        attachments: [
-          { filename: "Project-01.png", mime_type: "image/png", content_base64: VALID_PNG_BASE64, caption: "HVAC Chiller Plant" },
-          { filename: "Project-02.jpg", mime_type: "image/jpeg", content_base64: VALID_JPEG_BASE64, caption: "AHU Room" },
-          { filename: "Project-03.jpg", mime_type: "image/jpeg", content_base64: VALID_JPEG_BASE64, caption: "Testing & Commissioning" }
-        ]
-      })
+      headers: { "Content-Type": "application/json", ...csrfHeaders },
+      body: JSON.stringify({ email: emailA, otp: otpA })
     });
-    assert.equal(res.status, 201);
-    const data = await res.json();
-    assert.equal(data.success, true);
-    assert.equal(data.blog_id, "BLOG-1001");
-    assert.equal(data.status, "PENDING_APPROVAL");
-    assert.equal(data.images_stored, 3);
-    blog1Id = data.blog_id;
+    assert.equal(verA.status, 200);
+    const setCookieA = getSetCookie(verA);
+    assert.match(setCookieA, /HttpOnly/i);
+    assert.match(setCookieA, /Max-Age=1296000/i, "Session cookie must persist 15 days (1,296,000s)");
+    const cookieA = setCookieA.split(";")[0];
 
-    // Duplicate submission_reference blocked
-    const dupRes = await fetch(`${baseUrl}/api/blogs/email-submit`, {
+    // Reusing OTP must be rejected
+    const reuseRes = await fetch(`${baseUrl}/api/auth/verify-otp`, {
       method: "POST",
-      headers: webhookHeaders,
-      body: JSON.stringify({
-        sender_email: SENDER_EMAIL,
-        subject: "BLOG: Duplicate Try",
-        submission_reference: "msg-unique-001",
-        content: "Should be rejected as duplicate."
-      })
+      headers: { "Content-Type": "application/json", ...csrfHeaders },
+      body: JSON.stringify({ email: emailA, otp: otpA })
     });
-    assert.equal(dupRes.status, 409);
+    assert.equal(reuseRes.status, 400);
 
-    // Must NOT appear in public listing while PENDING_APPROVAL
-    const pubList = await (await fetch(`${baseUrl}/api/blogs`)).json();
-    assert.equal(pubList.items.length, 0);
+    // Publish blog with 2 photographs (PNG + JPEG)
+    const fd = new FormData();
+    fd.append("employeeName", "Ananya Sharma");
+    fd.append("title", "Automated Curtain Wall Testing Learnings at Site B");
+    fd.append("category", "design-engineering");
+    fd.append("shortDescription", "Field-tested lessons on water penetration and wind-load mockup validation for facade packages.");
+    fd.append("content", "During facade commissioning we ran early mockup validation tests.\n\n- Detected gasket compression gaps before bulk ordering.\n- Improved seal continuity across corner mullions.\n\n<script>alert('xss')</script>Safe content preserved.");
+    fd.append("captions", JSON.stringify(["Mockup frame", "Water spray test"]));
+    fd.append("images", new Blob([TINY_PNG], { type: "image/png" }), "mockup.png");
+    fd.append("images", new Blob([TINY_JPG], { type: "image/jpeg" }), "spray.jpg");
 
-    // Verify stored row slug via dev endpoint
-    const devList = await (await fetch(`${baseUrl}/api/dev/blogs`)).json();
-    blog1Slug = devList.items.find((i) => i.blog_id === blog1Id).slug;
-
-    // Direct public fetch by slug must return 404 while pending
-    const slugRes = await fetch(`${baseUrl}/api/blogs/${blog1Slug}`);
-    assert.equal(slugRes.status, 404);
-  });
-
-  it("blocks approval from non-admin email (403)", async () => {
-    const res = await fetch(`${baseUrl}/api/blogs/email-approve`, {
+    const pubRes = await fetch(`${baseUrl}/api/blogs`, {
       method: "POST",
-      headers: webhookHeaders,
-      body: JSON.stringify({
-        blog_id: blog1Id,
-        admin_email: SENDER_EMAIL,
-        approval_reference: "apr-bad-001"
-      })
+      headers: { Cookie: cookieA, ...csrfHeaders },
+      body: fd
     });
-    assert.equal(res.status, 403);
-  });
+    assert.equal(pubRes.status, 201);
+    const pubData = await pubRes.json();
+    assert.equal(pubData.article.status, "PUBLISHED");
+    assert.equal(pubData.article.images_stored, 2);
+    assert.equal(pubData.confirmationEmailSent, true);
 
-  it("ignores APPROVE command hidden inside quoted email reply history (400)", async () => {
-    const res = await fetch(`${baseUrl}/api/blogs/email-approve`, {
-      method: "POST",
-      headers: webhookHeaders,
-      body: JSON.stringify({
-        admin_email: ADMIN_EMAIL,
-        command_text: "Thanks for sending this over.\n\nOn Mon wrote:\n> APPROVE: BLOG-1001"
-      })
-    });
-    assert.equal(res.status, 400);
-  });
+    // Published article is immediately readable WITHOUT authentication & XSS stripped
+    const slug = pubData.article.slug;
+    const readRes = await fetch(`${baseUrl}/api/blogs/${encodeURIComponent(slug)}`);
+    assert.equal(readRes.status, 200);
+    const readData = await readRes.json();
+    assert.equal(readData.article.images.length, 2);
+    assert.ok(!readData.article.content_html.includes("<script>"), "XSS script tag must be stripped/escaped");
 
-  it("approves valid admin command, publishes article, blocks XSS, serves image & prevents replay (409)", async () => {
-    const approveRes = await fetch(`${baseUrl}/api/blogs/email-approve`, {
-      method: "POST",
-      headers: webhookHeaders,
-      body: JSON.stringify({
-        admin_email: ADMIN_EMAIL,
-        command_text: `APPROVE: ${blog1Id}\n\nOn Mon, Dec 21 wrote:\n> old thread`,
-        approval_reference: "apr-valid-001"
-      })
-    });
-    assert.equal(approveRes.status, 200);
-    const approveData = await approveRes.json();
-    assert.equal(approveData.status, "PUBLISHED");
-
-    // Duplicate replay blocked
-    const replayRes = await fetch(`${baseUrl}/api/blogs/email-approve`, {
-      method: "POST",
-      headers: webhookHeaders,
-      body: JSON.stringify({
-        admin_email: ADMIN_EMAIL,
-        blog_id: blog1Id,
-        approval_reference: "apr-valid-001"
-      })
-    });
-    assert.equal(replayRes.status, 409);
-
-    // Public list & slug now return published article
-    const pubList = await (await fetch(`${baseUrl}/api/blogs?category=project-achievements&search=HVAC`)).json();
-    assert.equal(pubList.items.length, 1);
-    assert.equal(pubList.items[0].blog_id, blog1Id);
-
-    const detail = await (await fetch(`${baseUrl}/api/blogs/${blog1Slug}`)).json();
-    assert.equal(detail.success, true);
-    assert.ok(!detail.article.content_html.includes("<script>"));
-    assert.ok(!detail.article.content_html.includes("onclick"));
-    assert.ok(!detail.article.content_html.includes("javascript:"));
-    assert.ok(detail.article.content_html.includes('href="https://example.com/"'));
-    assert.equal(detail.article.images.length, 3);
-    assert.deepEqual(
-      detail.article.images.map((i) => i.display_order),
-      [0, 1, 2]
-    );
-    assert.equal(detail.article.images[0].image_caption, "HVAC Chiller Plant");
-    assert.equal(detail.article.images[1].image_caption, "AHU Room");
-    assert.equal(detail.article.images[2].image_caption, "Testing & Commissioning");
-
-    // All 3 uploaded images serve cleanly with correct MIME types
-    const imgRes1 = await fetch(`${baseUrl}${detail.article.images[0].image_url}`);
-    assert.equal(imgRes1.status, 200);
-    assert.equal(imgRes1.headers.get("content-type"), "image/png");
-    const imgRes2 = await fetch(`${baseUrl}${detail.article.images[1].image_url}`);
-    assert.equal(imgRes2.status, 200);
-    assert.equal(imgRes2.headers.get("content-type"), "image/jpeg");
-    const imgRes3 = await fetch(`${baseUrl}${detail.article.images[2].image_url}`);
-    assert.equal(imgRes3.status, 200);
-    assert.equal(imgRes3.headers.get("content-type"), "image/jpeg");
-
-    // Categories endpoint counts published article
-    const cats = await (await fetch(`${baseUrl}/api/blogs/categories`)).json();
-    assert.equal(cats.categories.length, 8);
-    const ach = cats.categories.find((c) => c.slug === "project-achievements");
-    assert.equal(ach.published_count, 1);
-  });
-
-  it("handles rejection workflow cleanly and keeps rejected articles hidden", async () => {
-    const subRes = await fetch(`${baseUrl}/api/blogs/email-submit`, {
-      method: "POST",
-      headers: webhookHeaders,
-      body: JSON.stringify({
-        sender_email: SENDER_EMAIL,
-        subject: "BLOG: Draft Pending Rejection",
-        content: "This draft article will be rejected by the administrator."
-      })
-    });
-    const subData = await subRes.json();
-    assert.equal(subRes.status, 201);
-    assert.equal(subData.blog_id, "BLOG-1002");
-    blog2Id = subData.blog_id;
-
-    const rejRes = await fetch(`${baseUrl}/api/blogs/email-reject`, {
-      method: "POST",
-      headers: webhookHeaders,
-      body: JSON.stringify({
-        admin_email: ADMIN_EMAIL,
-        command_text: `REJECT: ${blog2Id}`,
-        rejection_reason: "Please attach site photographs before resubmitting.",
-        approval_reference: "rej-001"
-      })
-    });
-    assert.equal(rejRes.status, 200);
-    assert.equal((await rejRes.json()).status, "REJECTED");
-
-    // Public listing still has only BLOG-1001
-    const pubList = await (await fetch(`${baseUrl}/api/blogs`)).json();
-    assert.equal(pubList.items.length, 1);
-    assert.equal(pubList.items[0].blog_id, "BLOG-1001");
-
-    // Check notification audit log has all 5 notification types
-    const notifs = await (await fetch(`${baseUrl}/api/dev/notifications`)).json();
-    const types = new Set(notifs.notifications.map((n) => n.notification_type));
-    assert.ok(types.has("SUBMISSION_ACK"));
-    assert.ok(types.has("ADMIN_APPROVAL_REQUEST"));
-    assert.ok(types.has("APPROVAL_ACK"));
-    assert.ok(types.has("REJECTION_ACK"));
-    assert.ok(types.has("ERROR_ACK"));
-  });
-
-  it("disables /api/dev/* routes when enableDevTools is false", async () => {
-    const prodApp = createApp({
-      rootDir: path.resolve(__dirname, "..", ".."),
-      nodeEnv: "production",
-      isProd: true,
-      enableDevTools: false,
-      host: "127.0.0.1",
-      port: 0,
-      siteBaseUrl: "https://codewithdkd.github.io/Abhilekh",
-      corsAllowedOrigins: [],
-      databasePath: ":memory:",
-      sharedMailboxEmail: "deepak.kumar8@shapoorji.com",
-      adminEmail: ADMIN_EMAIL,
-      allowedEmailDomain: "shapoorji.com",
-      webhookSecret: SECRET,
-      storageProvider: "local",
-      uploadDir: path.join(tmpDir, "prod-uploads"),
-      publicUploadBaseUrl: "/uploads",
-      maxImageSizeBytes: 1024 * 100,
-      maxImagesPerBlog: 3,
-      mailMode: "log",
-      rateLimitWindowMs: 60000,
-      rateLimitPublicMax: 100,
-      rateLimitWebhookMax: 50
-    });
-    await new Promise((resolve) => prodApp.server.listen(0, "127.0.0.1", resolve));
-    const prodBase = `http://127.0.0.1:${prodApp.server.address().port}`;
-    try {
-      const devRes = await fetch(`${prodBase}/api/dev/blogs`);
-      assert.equal(devRes.status, 404);
-      const blockedServer = await fetch(`${prodBase}/server/app.js`);
-      assert.equal(blockedServer.status, 404);
-    } finally {
-      prodApp.server.close();
-      prodApp.db.close();
+    // Both uploaded images serve properly
+    for (const img of readData.article.images) {
+      const iRes = await fetch(`${baseUrl}${img.image_url}`);
+      assert.equal(iRes.status, 200);
     }
+
+    // Disguised non-image rejected
+    const badFd = new FormData();
+    badFd.append("employeeName", "Ananya Sharma");
+    badFd.append("title", "Disguised File Test Article");
+    badFd.append("category", "company-news");
+    badFd.append("shortDescription", "Testing server-side magic byte image validation safely.");
+    badFd.append("content", "This article body has more than forty characters to pass length validation easily.");
+    badFd.append("images", new Blob([Buffer.from("<html>not an image</html>")], { type: "image/png" }), "fake.png");
+    const badPubRes = await fetch(`${baseUrl}/api/blogs`, {
+      method: "POST",
+      headers: { Cookie: cookieA, ...csrfHeaders },
+      body: badFd
+    });
+    assert.equal(badPubRes.status, 400);
+
+    // Employee A posts a comment (duplicate requestId deduplicated)
+    const cmtRes = await fetch(`${baseUrl}/api/blogs/${encodeURIComponent(slug)}/comments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookieA, ...csrfHeaders },
+      body: JSON.stringify({ content: "Great facade mockup summary!", clientRequestId: "dup-check-1" })
+    });
+    assert.equal(cmtRes.status, 201);
+    const cmtA = (await cmtRes.json()).comment;
+
+    const dupRes = await fetch(`${baseUrl}/api/blogs/${encodeURIComponent(slug)}/comments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookieA, ...csrfHeaders },
+      body: JSON.stringify({ content: "Great facade mockup summary!", clientRequestId: "dup-check-1" })
+    });
+    assert.equal(dupRes.status, 200);
+    assert.equal((await dupRes.json()).duplicate, true);
+
+    // Authenticate Employee B
+    const emailB = "reviewer.b@shapoorji.com";
+    await fetch(`${baseUrl}/api/auth/request-otp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...csrfHeaders },
+      body: JSON.stringify({ email: emailB })
+    });
+    const otpB = extractOtpFromOutbox(ctx.mailer, emailB);
+    const verB = await fetch(`${baseUrl}/api/auth/verify-otp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...csrfHeaders },
+      body: JSON.stringify({ email: emailB, otp: otpB })
+    });
+    const cookieB = getSetCookie(verB).split(";")[0];
+
+    // Employee B CANNOT edit or delete Employee A's comment (403)
+    const hackEdit = await fetch(`${baseUrl}/api/comments/${cmtA.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: cookieB, ...csrfHeaders },
+      body: JSON.stringify({ content: "Tampered text" })
+    });
+    assert.equal(hackEdit.status, 403);
+
+    const hackDel = await fetch(`${baseUrl}/api/comments/${cmtA.id}`, {
+      method: "DELETE",
+      headers: { Cookie: cookieB, ...csrfHeaders }
+    });
+    assert.equal(hackDel.status, 403);
+
+    // Employee B replies to Employee A's comment & reports it
+    const replyRes = await fetch(`${baseUrl}/api/blogs/${encodeURIComponent(slug)}/comments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookieB, ...csrfHeaders },
+      body: JSON.stringify({ content: "Helpful checklist, thanks Ananya!", parentId: cmtA.id })
+    });
+    assert.equal(replyRes.status, 201);
+
+    const repRes = await fetch(`${baseUrl}/api/comments/${cmtA.id}/report`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookieB, ...csrfHeaders },
+      body: JSON.stringify({ reason: "Test report" })
+    });
+    assert.equal(repRes.status, 200);
+
+    // Owner A CAN edit own comment
+    const ownEdit = await fetch(`${baseUrl}/api/comments/${cmtA.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: cookieA, ...csrfHeaders },
+      body: JSON.stringify({ content: "Updated facade mockup summary!" })
+    });
+    assert.equal(ownEdit.status, 200);
+
+    // Public thread shows edited parent + nested reply
+    const thread = await (await fetch(`${baseUrl}/api/blogs/${encodeURIComponent(slug)}/comments`)).json();
+    assert.equal(thread.items.length, 1);
+    assert.equal(thread.items[0].content, "Updated facade mockup summary!");
+    assert.equal(thread.items[0].replies.length, 1);
+
+    // Owner A deletes parent with reply -> soft-deleted preserving thread
+    const softDel = await fetch(`${baseUrl}/api/comments/${cmtA.id}`, {
+      method: "DELETE",
+      headers: { Cookie: cookieA, ...csrfHeaders }
+    });
+    assert.equal(softDel.status, 200);
+    assert.equal((await softDel.json()).mode, "soft");
+
+    // Logout revokes 15-day session
+    const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: "POST",
+      headers: { Cookie: cookieA, ...csrfHeaders }
+    });
+    assert.equal(logoutRes.status, 200);
+
+    const afterLogoutMe = await (await fetch(`${baseUrl}/api/auth/me`, { headers: { Cookie: cookieA } })).json();
+    assert.equal(afterLogoutMe.authenticated, false);
+
+    const afterLogoutPost = await fetch(`${baseUrl}/api/blogs/${encodeURIComponent(slug)}/comments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookieA, ...csrfHeaders },
+      body: JSON.stringify({ content: "Should fail after logout" })
+    });
+    assert.equal(afterLogoutPost.status, 401);
+
+    // Verify private files blocked from static hosting
+    const envBlock = await fetch(`${baseUrl}/.env`);
+    assert.equal(envBlock.status, 404);
+    const rulesBlock = await fetch(`${baseUrl}/firestore.rules`);
+    assert.equal(rulesBlock.status, 404);
   });
 });

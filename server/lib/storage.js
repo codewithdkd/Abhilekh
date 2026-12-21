@@ -1,150 +1,101 @@
 "use strict";
 
-const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const { generateId } = require("./security");
 
-const ALLOWED_IMAGE_TYPES = {
-  "image/jpeg": { ext: ".jpg", check: (b) => b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
-  "image/png": { ext: ".png", check: (b) => b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
-  "image/webp": {
-    ext: ".webp",
-    check: (b) =>
-      b.length >= 12 &&
-      b.toString("ascii", 0, 4) === "RIFF" &&
-      b.toString("ascii", 8, 12) === "WEBP"
-  },
-  "image/gif": {
-    ext: ".gif",
-    check: (b) => b.length >= 6 && (b.toString("ascii", 0, 6) === "GIF87a" || b.toString("ascii", 0, 6) === "GIF89a")
-  }
-};
-
-function sanitizeFilename(name, fallbackExt) {
-  const base = path
-    .basename(String(name || "image"))
-    .replace(/[^a-zA-Z0-9._-]/g, "-")
-    .replace(/-+/g, "-")
-    .slice(0, 80);
-  if (!path.extname(base)) return `${base}${fallbackExt}`;
-  return base;
-}
-
-function decodeAndValidateImage(attachment, maxSizeBytes) {
-  if (!attachment || typeof attachment !== "object") {
-    throw new Error("Invalid attachment payload.");
+/**
+ * Storage Provider: Firestore Enterprise blob docs (`blog_image_blobs/{imageId}`).
+ * Works natively on Cloud Run Starter Tier (zero ephemeral disk loss, no Cloud Storage billing required).
+ */
+class FirestoreBlobStorage {
+  constructor(db) {
+    this.db = db;
   }
 
-  const rawContent = String(attachment.content_base64 || attachment.contentBytes || "").trim();
-  if (!rawContent) {
-    throw new Error(`Attachment "${attachment.filename || "unknown"}" is empty.`);
-  }
-
-  const base64Clean = rawContent.replace(/^data:[^;]+;base64,/i, "");
-  let buffer;
-  try {
-    buffer = Buffer.from(base64Clean, "base64");
-  } catch {
-    throw new Error(`Attachment "${attachment.filename || "unknown"}" is not valid base64.`);
-  }
-
-  if (!buffer.length) {
-    throw new Error(`Attachment "${attachment.filename || "unknown"}" decoded to 0 bytes.`);
-  }
-  if (buffer.length > maxSizeBytes) {
-    const mb = (maxSizeBytes / (1024 * 1024)).toFixed(1);
-    throw new Error(`Attachment "${attachment.filename || "unknown"}" exceeds the ${mb} MB size limit.`);
-  }
-
-  const claimedMime = String(attachment.mime_type || attachment.contentType || "").toLowerCase().split(";")[0].trim();
-  const normalizedMime = claimedMime === "image/jpg" ? "image/jpeg" : claimedMime;
-  const spec = ALLOWED_IMAGE_TYPES[normalizedMime];
-  if (!spec) {
-    throw new Error(
-      `Unsupported file type "${claimedMime || "unknown"}" for "${attachment.filename || "unknown"}". Allowed: JPEG, PNG, WebP, GIF.`
-    );
-  }
-
-  if (!spec.check(buffer)) {
-    throw new Error(
-      `File signature mismatch for "${attachment.filename || "unknown"}". File content does not match declared ${normalizedMime}.`
-    );
-  }
-
-  const safeName = sanitizeFilename(attachment.filename || attachment.name || `photo${spec.ext}`, spec.ext);
-  return {
-    buffer,
-    mimeType: normalizedMime,
-    ext: spec.ext,
-    filename: safeName,
-    size: buffer.length,
-    caption: String(attachment.caption || "").trim().slice(0, 240),
-    altText: String(attachment.alt_text || attachment.caption || safeName.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " "))
-      .trim()
-      .slice(0, 180)
-  };
-}
-
-class LocalDiskStorage {
-  constructor(uploadDir, publicBaseUrl) {
-    this.uploadDir = uploadDir;
-    this.publicBaseUrl = publicBaseUrl.replace(/\/+$/, "");
-    fs.mkdirSync(this.uploadDir, { recursive: true });
-  }
-
-  async saveImage({ blogId, file }) {
-    const folder = path.join(this.uploadDir, blogId.replace(/[^A-Za-z0-9-]/g, ""));
-    fs.mkdirSync(folder, { recursive: true });
-
-    const uniqueName = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}${file.ext}`;
-    const fullPath = path.join(folder, uniqueName);
-    const storageKey = `${blogId}/${uniqueName}`;
-
-    // Verify resolved path stays inside uploadDir
-    if (!path.resolve(fullPath).startsWith(path.resolve(this.uploadDir) + path.sep)) {
-      throw new Error("Invalid storage path.");
-    }
-
-    fs.writeFileSync(fullPath, file.buffer);
-    const publicUrl = `${this.publicBaseUrl}/${blogId}/${uniqueName}`;
-    return {
+  async saveImage({ blogId, buffer, mimeType, ext }) {
+    const imageId = generateId("img");
+    const storageKey = `${blogId}/${imageId}.${ext}`;
+    await this.db.saveImageBlob({
+      imageId,
+      blogId,
       storageKey,
-      imageUrl: publicUrl,
-      thumbnailUrl: publicUrl
+      mimeType,
+      sizeBytes: buffer.length,
+      dataBase64: buffer.toString("base64")
+    });
+    return {
+      imageId,
+      storageKey,
+      imageUrl: `/api/images/${imageId}`
     };
   }
 
-  async deleteImage(storageKey) {
-    const fullPath = path.resolve(this.uploadDir, storageKey);
-    if (!fullPath.startsWith(path.resolve(this.uploadDir) + path.sep)) return;
-    if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath);
-  }
-
-  resolveLocalFile(relativePath) {
-    const safeRel = String(relativePath || "").replace(/^\/+/, "");
-    const resolved = path.resolve(this.uploadDir, safeRel);
-    if (!resolved.startsWith(path.resolve(this.uploadDir) + path.sep)) return null;
-    if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) return null;
-    return resolved;
+  async getImage(imageId) {
+    const blob = await this.db.getImageBlob(imageId);
+    if (!blob) return null;
+    return {
+      mimeType: blob.mimeType,
+      buffer: Buffer.from(blob.dataBase64, "base64"),
+      sizeBytes: blob.sizeBytes
+    };
   }
 }
 
 /**
- * Provider-independent factory. Set STORAGE_PROVIDER=r2 with R2_* env vars
- * once a Cloudflare R2 bucket is provisioned (free tier: 10 GB, zero egress).
+ * Storage Provider: Local disk (`data/uploads`) for offline local development & automated tests.
  */
-function createStorage(config) {
-  if (config.storageProvider === "r2") {
-    throw new Error(
-      "Cloudflare R2 adapter requires AWS SigV4 signing credentials & endpoint setup. Use STORAGE_PROVIDER=local or extend createStorage() with @aws-sdk/client-s3 per docs/POWER_AUTOMATE_INTEGRATION.md."
-    );
+class LocalDiskStorage {
+  constructor(uploadDir, db) {
+    this.uploadDir = uploadDir;
+    this.db = db;
+    fs.mkdirSync(this.uploadDir, { recursive: true });
   }
-  return new LocalDiskStorage(config.uploadDir, config.publicUploadBaseUrl);
+
+  async saveImage({ blogId, buffer, mimeType, ext }) {
+    const imageId = generateId("img");
+    const safeFolder = String(blogId).replace(/[^a-zA-Z0-9_-]/g, "");
+    const folder = path.join(this.uploadDir, safeFolder);
+    fs.mkdirSync(folder, { recursive: true });
+    const fileName = `${imageId}.${ext}`;
+    const fullPath = path.join(folder, fileName);
+    fs.writeFileSync(fullPath, buffer);
+    const storageKey = `${safeFolder}/${fileName}`;
+    await this.db.saveImageBlob({
+      imageId,
+      blogId,
+      storageKey,
+      mimeType,
+      sizeBytes: buffer.length,
+      dataBase64: null
+    });
+    return {
+      imageId,
+      storageKey,
+      imageUrl: `/api/images/${imageId}`
+    };
+  }
+
+  async getImage(imageId) {
+    const meta = await this.db.getImageBlob(imageId);
+    if (!meta || !meta.storageKey) return null;
+    const resolved = path.resolve(this.uploadDir, meta.storageKey);
+    if (!resolved.startsWith(this.uploadDir)) return null;
+    if (!fs.existsSync(resolved)) return null;
+    const buffer = fs.readFileSync(resolved);
+    return {
+      mimeType: meta.mimeType,
+      buffer,
+      sizeBytes: buffer.length
+    };
+  }
 }
 
-module.exports = {
-  ALLOWED_IMAGE_TYPES,
-  decodeAndValidateImage,
-  LocalDiskStorage,
-  createStorage
-};
+function createStorage(config, db) {
+  if (config.storageProvider === "local") {
+    return new LocalDiskStorage(config.uploadDir, db);
+  }
+  return new FirestoreBlobStorage(db);
+}
+
+module.exports = { createStorage, FirestoreBlobStorage, LocalDiskStorage };

@@ -40,6 +40,12 @@ class FirestoreBlobStorage {
       sizeBytes: blob.sizeBytes
     };
   }
+
+  async deleteImage(imageId) {
+    if (typeof this.db.deleteImageBlob === "function") {
+      await this.db.deleteImageBlob(imageId);
+    }
+  }
 }
 
 /**
@@ -88,6 +94,19 @@ class LocalDiskStorage {
       buffer,
       sizeBytes: buffer.length
     };
+  }
+
+  async deleteImage(imageId) {
+    const meta = await this.db.getImageBlob(imageId);
+    if (meta && meta.storageKey) {
+      const resolved = path.resolve(this.uploadDir, meta.storageKey);
+      if (resolved.startsWith(this.uploadDir) && fs.existsSync(resolved)) {
+        fs.unlinkSync(resolved);
+      }
+    }
+    if (typeof this.db.deleteImageBlob === "function") {
+      await this.db.deleteImageBlob(imageId);
+    }
   }
 }
 

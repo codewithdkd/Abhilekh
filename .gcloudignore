@@ -4,12 +4,17 @@
 .env
 .env.*
 !.env.example
+.firebaserc
 data/
 *.db
 *.db-wal
 *.db-shm
 node_modules/.cache/
 .cache/
+.turbo/
+coverage/
+*.map
+*.tsbuildinfo
 __pycache__/
 *.pyc
 .venv/

@@ -315,6 +315,44 @@ class FirestoreRepository {
     return snap.exists ? snap.data() : null;
   }
 
+  async deleteImageBlob(imageId) {
+    await this.col.blobs.doc(imageId).delete();
+  }
+
+  async updateBlog(blogId, patch) {
+    const next = { ...patch, updatedAt: new Date().toISOString() };
+    await this.col.blogs.doc(blogId).update(next);
+    const snap = await this.col.blogs.doc(blogId).get();
+    return snap.exists ? snap.data() : null;
+  }
+
+  async listBlogImages(blogId) {
+    const snap = await this.col.images.where("blogId", "==", blogId).get();
+    return snap.docs
+      .map((d) => d.data())
+      .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
+  }
+
+  async removeBlogImage(imageId) {
+    await this.col.images.doc(imageId).delete();
+  }
+
+  async deleteBlog(blogId) {
+    const [imgSnap, cmtSnap, rptSnap] = await Promise.all([
+      this.col.images.where("blogId", "==", blogId).get(),
+      this.col.comments.where("blogId", "==", blogId).get(),
+      this.col.reports.where("blogId", "==", blogId).get()
+    ]);
+    const imageIds = imgSnap.docs.map((d) => d.id);
+    const batch = this.fs.batch();
+    imgSnap.docs.forEach((d) => batch.delete(d.ref));
+    cmtSnap.docs.forEach((d) => batch.delete(d.ref));
+    rptSnap.docs.forEach((d) => batch.delete(d.ref));
+    batch.delete(this.col.blogs.doc(blogId));
+    await batch.commit();
+    return { imageIds };
+  }
+
   async listBlogs(opts) {
     const snap = await this.col.blogs.where("status", "==", "PUBLISHED").get();
     const all = snap.docs.map((d) => d.data());
@@ -588,6 +626,46 @@ class MemoryRepository {
 
   async getImageBlob(imageId) {
     return this.blobs.get(imageId) || null;
+  }
+
+  async deleteImageBlob(imageId) {
+    this.blobs.delete(imageId);
+  }
+
+  async updateBlog(blogId, patch) {
+    const prev = this.blogs.get(blogId);
+    if (!prev) return null;
+    const next = { ...prev, ...patch, updatedAt: new Date().toISOString() };
+    this.blogs.set(blogId, next);
+    return next;
+  }
+
+  async listBlogImages(blogId) {
+    return [...this.images.values()]
+      .filter((i) => i.blogId === blogId)
+      .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
+  }
+
+  async removeBlogImage(imageId) {
+    this.images.delete(imageId);
+  }
+
+  async deleteBlog(blogId) {
+    const imageIds = [];
+    for (const [id, img] of this.images.entries()) {
+      if (img.blogId === blogId) {
+        imageIds.push(id);
+        this.images.delete(id);
+      }
+    }
+    for (const [id, cmt] of this.comments.entries()) {
+      if (cmt.blogId === blogId) this.comments.delete(id);
+    }
+    for (const [id, rpt] of this.reports.entries()) {
+      if (rpt.blogId === blogId) this.reports.delete(id);
+    }
+    this.blogs.delete(blogId);
+    return { imageIds };
   }
 
   async listBlogs(opts) {

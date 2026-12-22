@@ -17,6 +17,12 @@ const { createStorage } = require("./lib/storage");
 const {
   normalizeEmail,
   isValidEmailFormat,
+  generateOwnerToken,
+  hashOwnerToken,
+  constantTimeHexEqual,
+  isValidEditPin,
+  hashEditPin,
+  verifyEditPin,
   slugify,
   escapeHtml,
   stripHtmlTags,
@@ -88,7 +94,7 @@ function createApp(options = {}) {
       },
       credentials: true,
       methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "X-Abhilekh-CSRF"]
+      allowedHeaders: ["Content-Type", "X-Abhilekh-CSRF", "X-Abhilekh-Owner-Token", "X-Abhilekh-Edit-Pin"]
     })
   );
 
@@ -105,6 +111,63 @@ function createApp(options = {}) {
 
   function getClientIp(req) {
     return req.ip || req.socket?.remoteAddress || "unknown";
+  }
+
+  function verifyOwnership(req, record, targetKey) {
+    const token = String(req.get("x-abhilekh-owner-token") || req.body?.ownerToken || "").trim();
+    if (token && record.ownerTokenHash) {
+      if (constantTimeHexEqual(hashOwnerToken(token), record.ownerTokenHash)) {
+        return { ok: true, via: "token" };
+      }
+    }
+
+    const pin = String(req.get("x-abhilekh-edit-pin") || req.body?.editPin || "").trim();
+    if (!record.editPinHash && !record.ownerTokenHash) {
+      return {
+        ok: false,
+        status: 403,
+        code: "LEGACY_UNOWNED",
+        error: "This item was created before Edit/Delete PINs were enabled. Contact the site admin to update or remove it."
+      };
+    }
+
+    if (!pin) {
+      return {
+        ok: false,
+        status: 401,
+        code: "PIN_REQUIRED",
+        error: "Enter the Edit/Delete PIN you created when posting."
+      };
+    }
+
+    const ipKey = hashIpForKey(getClientIp(req));
+    const failLimitKey = `pin_fail:${targetKey}:${ipKey}`;
+    const existingHits = limiter.buckets.get(failLimitKey) || [];
+    const cutoff = Date.now() - 15 * 60 * 1000;
+    const recentFails = existingHits.filter((ts) => ts > cutoff);
+    if (recentFails.length >= 8) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((recentFails[0] + 15 * 60 * 1000 - Date.now()) / 1000));
+      return {
+        ok: false,
+        status: 429,
+        code: "PIN_LOCKED",
+        error: `Too many incorrect PIN attempts. Try again in ${retryAfterSeconds} seconds.`,
+        retryAfterSeconds
+      };
+    }
+
+    if (record.editPinHash && verifyEditPin(pin, record.editPinHash)) {
+      limiter.buckets.delete(failLimitKey);
+      return { ok: true, via: "pin" };
+    }
+
+    limiter.check(failLimitKey, 8, 15 * 60 * 1000);
+    return {
+      ok: false,
+      status: 403,
+      code: "INVALID_PIN",
+      error: "Incorrect Edit/Delete PIN."
+    };
   }
 
   function requireCsrf(req, res, next) {
@@ -183,6 +246,7 @@ function createApp(options = {}) {
       return res.json({
         article: {
           ...formatBlogPublic(blog),
+          has_edit_pin: Boolean(blog.editPinHash || blog.ownerTokenHash),
           content_html: sanitizeHtmlAllowlist(blog.contentHtml),
           content: blog.content,
           images: (blog.images || []).map((img) => ({
@@ -330,12 +394,16 @@ function createApp(options = {}) {
         const rawContentHtml = String(req.body?.contentHtml || "").trim();
         const rawContentText = String(req.body?.content || "").trim();
         const files = Array.isArray(req.files) ? req.files : [];
+        const editPin = String(req.body?.editPin || "").trim();
 
         if (authorName.length < 2 || authorName.length > 100) {
           return res.status(400).json({ error: "Author name must be between 2 and 100 characters." });
         }
         if (title.length < 5 || title.length > 160) {
           return res.status(400).json({ error: "Blog title must be between 5 and 160 characters." });
+        }
+        if (!isValidEditPin(editPin)) {
+          return res.status(400).json({ error: "Please set an Edit/Delete PIN (4 to 64 characters) so only you can edit or delete this post." });
         }
 
         const safeHtml = rawContentHtml
@@ -421,6 +489,11 @@ function createApp(options = {}) {
         const inlineImgMatch = safeHtml.match(/<img\b[^>]*\bsrc="([^"]+)"/i);
         const coverImageUrl = imageDocs[0]?.imageUrl || (inlineImgMatch ? inlineImgMatch[1] : null);
 
+        // Option 3: Same-browser random ownerToken (SHA-256 hashed) + cross-device Edit/Delete PIN (salted scrypt hash)
+        const ownerToken = generateOwnerToken();
+        const ownerTokenHash = hashOwnerToken(ownerToken);
+        const editPinHash = hashEditPin(editPin);
+
         const blogRecord = {
           blogId,
           slug,
@@ -434,6 +507,8 @@ function createApp(options = {}) {
           authorEmail,
           authorName,
           coverImageUrl,
+          ownerTokenHash,
+          editPinHash,
           status: "PUBLISHED",
           publishedAt: now,
           createdAt: now,
@@ -461,6 +536,7 @@ function createApp(options = {}) {
 
         return res.status(201).json({
           ok: true,
+          ownerToken,
           article: {
             ...formatBlogPublic(blogRecord),
             url: `/learning/blogs/${encodeURIComponent(slug)}`,
@@ -476,8 +552,220 @@ function createApp(options = {}) {
     }
   );
 
+  // Verify blog ownership (same-browser token OR cross-device Edit/Delete PIN) before opening editor
+  app.post("/api/blogs/:slug/verify-ownership", requireCsrf, async (req, res) => {
+    try {
+      const slug = String(req.params.slug || "").trim().toLowerCase();
+      const blog = await db.getBlogBySlug(slug);
+      if (!blog) return res.status(404).json({ error: "Article not found." });
+
+      const auth = verifyOwnership(req, blog, `blog:${blog.blogId}`);
+      if (!auth.ok) return res.status(auth.status).json({ error: auth.error, code: auth.code });
+      return res.json({ ok: true, via: auth.via });
+    } catch (err) {
+      console.error("[Verify Blog Ownership Error]", err?.message || err);
+      return res.status(500).json({ error: "Unable to verify ownership." });
+    }
+  });
+
+  // Edit published blog (requires same-browser ownerToken OR Edit/Delete PIN)
+  app.patch(
+    "/api/blogs/:slug",
+    requireCsrf,
+    (req, res, next) => {
+      upload.array("images", config.maxImagesPerPost)(req, res, (err) => {
+        if (!err) return next();
+        if (err instanceof multer.MulterError) {
+          if (err.code === "LIMIT_FILE_SIZE") {
+            return res.status(400).json({
+              error: `Each photograph must be ${Math.round(config.maxImageBytes / 1024)} KB or smaller after compression.`
+            });
+          }
+          if (err.code === "LIMIT_FILE_COUNT") {
+            return res.status(400).json({ error: `You can upload at most ${config.maxImagesPerPost} photographs per update.` });
+          }
+          return res.status(400).json({ error: err.message });
+        }
+        return next(err);
+      });
+    },
+    async (req, res) => {
+      try {
+        const slug = String(req.params.slug || "").trim().toLowerCase();
+        const blog = await db.getBlogBySlug(slug);
+        if (!blog) return res.status(404).json({ error: "Article not found." });
+
+        const auth = verifyOwnership(req, blog, `blog:${blog.blogId}`);
+        if (!auth.ok) return res.status(auth.status).json({ error: auth.error, code: auth.code });
+
+        const title = String(req.body?.title ?? blog.title).trim();
+        const categoryInput = String(req.body?.category ?? blog.categorySlug).trim();
+        const shortDescription = String(req.body?.shortDescription ?? "").trim();
+        const rawContentHtml = String(req.body?.contentHtml ?? "").trim();
+        const rawContentText = String(req.body?.content ?? "").trim();
+        const files = Array.isArray(req.files) ? req.files : [];
+
+        if (title.length < 5 || title.length > 160) {
+          return res.status(400).json({ error: "Blog title must be between 5 and 160 characters." });
+        }
+
+        const safeHtml = rawContentHtml
+          ? sanitizeHtmlAllowlist(rawContentHtml)
+          : blog.contentHtml;
+        const plainContent = stripHtmlTags(rawContentText || safeHtml);
+        if (plainContent.length < 10 && !/<img\b/i.test(safeHtml)) {
+          return res.status(400).json({ error: "Please write at least 10 characters in your article." });
+        }
+        if (shortDescription && (shortDescription.length < 5 || shortDescription.length > 320)) {
+          return res.status(400).json({ error: "Short description must be between 5 and 320 characters." });
+        }
+
+        const categories = await db.getCategories();
+        const matchedCat =
+          categories.find((c) => c.slug === categoryInput || c.name.toLowerCase() === categoryInput.toLowerCase()) ||
+          { name: blog.category, slug: blog.categorySlug };
+
+        // Remove selected existing gallery images
+        let removedIds = [];
+        if (req.body?.removedImageIds) {
+          try {
+            const parsed = JSON.parse(String(req.body.removedImageIds));
+            if (Array.isArray(parsed)) removedIds = parsed.map((id) => String(id || "").trim()).filter(Boolean);
+          } catch {
+            removedIds = [];
+          }
+        }
+
+        const existingImages = await db.listBlogImages(blog.blogId);
+        const existingMap = new Map(existingImages.map((img) => [img.imageId, img]));
+        for (const rmId of removedIds) {
+          if (existingMap.has(rmId)) {
+            await db.removeBlogImage(rmId);
+            await storage.deleteImage(rmId);
+            existingMap.delete(rmId);
+          }
+        }
+
+        // Validate & save any newly added gallery photos
+        let captions = [];
+        if (req.body?.captions) {
+          try {
+            const parsed = JSON.parse(String(req.body.captions));
+            if (Array.isArray(parsed)) captions = parsed.map((c) => String(c || "").trim().slice(0, 200));
+          } catch {
+            captions = [];
+          }
+        }
+
+        const validatedFiles = [];
+        for (const f of files) {
+          const detected = detectImageType(f.buffer);
+          if (!detected) {
+            return res.status(400).json({
+              error: `Unsupported or invalid image file "${String(f.originalname || "file")}". Only JPEG, PNG, WebP, and GIF images are allowed.`
+            });
+          }
+          validatedFiles.push({
+            buffer: f.buffer,
+            mimeType: detected.mimeType,
+            ext: detected.ext,
+            originalName: String(f.originalname || `photo.${detected.ext}`).replace(/[^a-zA-Z0-9._ -]/g, "_").slice(0, 120)
+          });
+        }
+
+        const remainingCount = existingMap.size;
+        if (remainingCount + validatedFiles.length > config.maxImagesPerPost) {
+          return res.status(400).json({ error: `Maximum ${config.maxImagesPerPost} gallery photographs allowed per blog.` });
+        }
+
+        const now = new Date().toISOString();
+        const newImageDocs = [];
+        for (let i = 0; i < validatedFiles.length; i += 1) {
+          const vf = validatedFiles[i];
+          const stored = await storage.saveImage({
+            blogId: blog.blogId,
+            buffer: vf.buffer,
+            mimeType: vf.mimeType,
+            ext: vf.ext
+          });
+          newImageDocs.push({
+            imageId: stored.imageId,
+            blogId: blog.blogId,
+            imageUrl: stored.imageUrl,
+            storageKey: stored.storageKey,
+            fileName: vf.originalName,
+            mimeType: vf.mimeType,
+            fileSize: vf.buffer.length,
+            caption: captions[i] || "",
+            altText: captions[i] || `${title} — photo ${remainingCount + i + 1}`,
+            displayOrder: remainingCount + i,
+            createdAt: now
+          });
+        }
+        if (newImageDocs.length) await db.addBlogImages(newImageDocs);
+
+        const keptOrdered = [...existingMap.values()].sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
+        const allGallery = keptOrdered.concat(newImageDocs);
+        const inlineImgMatch = safeHtml.match(/<img\b[^>]*\bsrc="([^"]+)"/i);
+        const coverImageUrl = allGallery[0]?.imageUrl || (inlineImgMatch ? inlineImgMatch[1] : null);
+
+        const updated = await db.updateBlog(blog.blogId, {
+          title,
+          category: matchedCat.name,
+          categorySlug: matchedCat.slug,
+          excerpt: makeExcerpt(shortDescription || plainContent || title, 240),
+          content: plainContent,
+          contentHtml: safeHtml,
+          coverImageUrl
+        });
+
+        return res.json({
+          ok: true,
+          article: {
+            ...formatBlogPublic(updated),
+            content_html: updated.contentHtml,
+            images: allGallery.map((img) => ({
+              image_id: img.imageId,
+              image_url: img.imageUrl,
+              image_filename: img.fileName,
+              image_caption: img.caption || "",
+              alt_text: img.altText || updated.title,
+              mime_type: img.mimeType,
+              display_order: img.displayOrder || 0
+            }))
+          }
+        });
+      } catch (err) {
+        console.error("[Edit Blog Error]", err?.message || err);
+        return res.status(500).json({ error: "Failed to update blog article." });
+      }
+    }
+  );
+
+  // Delete published blog (requires same-browser ownerToken OR Edit/Delete PIN)
+  app.delete("/api/blogs/:slug", requireCsrf, async (req, res) => {
+    try {
+      const slug = String(req.params.slug || "").trim().toLowerCase();
+      const blog = await db.getBlogBySlug(slug);
+      if (!blog) return res.status(404).json({ error: "Article not found." });
+
+      const auth = verifyOwnership(req, blog, `blog:${blog.blogId}`);
+      if (!auth.ok) return res.status(auth.status).json({ error: auth.error, code: auth.code });
+
+      const { imageIds } = await db.deleteBlog(blog.blogId);
+      for (const imgId of imageIds) {
+        await storage.deleteImage(imgId).catch(() => {});
+      }
+
+      return res.json({ ok: true, deleted: true });
+    } catch (err) {
+      console.error("[Delete Blog Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to delete blog article." });
+    }
+  });
+
   // =========================================================================
-  // Open Blog Comments & Unlimited Nested Sub-Comments (No Login Required)
+  // Open Blog Comments & Unlimited Nested Sub-Comments (Option 3 Edit/Delete)
   // =========================================================================
   app.get("/api/blogs/:slug/comments", async (req, res) => {
     try {
@@ -522,9 +810,13 @@ function createApp(options = {}) {
       const authorName = String(req.body?.authorName || req.body?.employeeName || "").trim().slice(0, 100);
       const rawEmail = normalizeEmail(req.body?.authorEmail || req.body?.email || "");
       const authorEmail = rawEmail && isValidEmailFormat(rawEmail) ? rawEmail : "";
+      const editPin = String(req.body?.editPin || "").trim();
 
       if (authorName.length < 2) {
         return res.status(400).json({ error: "Please enter your name (at least 2 characters)." });
+      }
+      if (!isValidEditPin(editPin)) {
+        return res.status(400).json({ error: "Please set an Edit/Delete PIN (4 to 64 characters) for your comment." });
       }
       if (content.length < 2 || content.length > 2000) {
         return res.status(400).json({ error: "Comment must be between 2 and 2,000 characters." });
@@ -560,6 +852,7 @@ function createApp(options = {}) {
         }
       }
 
+      const ownerToken = generateOwnerToken();
       const created = await db.createComment({
         blogId: blog.blogId,
         parentId,
@@ -567,11 +860,14 @@ function createApp(options = {}) {
         employeeName: authorName,
         employeeEmail: authorEmail,
         content,
-        clientRequestId
+        clientRequestId,
+        ownerTokenHash: hashOwnerToken(ownerToken),
+        editPinHash: hashEditPin(editPin)
       });
 
       return res.status(201).json({
         ok: true,
+        ownerToken,
         comment: {
           id: created.id,
           blog_id: created.blogId,
@@ -591,17 +887,56 @@ function createApp(options = {}) {
     }
   });
 
-  // Protect comments against anonymous tampering when login is disabled
-  app.patch("/api/comments/:id", requireCsrf, (_req, res) => {
-    return res.status(403).json({
-      error: "Editing comments is disabled when login is turned off."
-    });
+  // Edit comment/sub-comment (requires same-browser ownerToken OR Edit/Delete PIN)
+  app.patch("/api/comments/:id", requireCsrf, async (req, res) => {
+    try {
+      const commentId = String(req.params.id || "").trim();
+      const content = String(req.body?.content || "").trim();
+      if (content.length < 2 || content.length > 2000) {
+        return res.status(400).json({ error: "Comment must be between 2 and 2,000 characters." });
+      }
+
+      const existing = await db.getCommentById(commentId);
+      if (!existing || existing.deleted) {
+        return res.status(404).json({ error: "Comment not found." });
+      }
+
+      const auth = verifyOwnership(req, existing, `cmt:${commentId}`);
+      if (!auth.ok) return res.status(auth.status).json({ error: auth.error, code: auth.code });
+
+      const updated = await db.updateComment(commentId, { content });
+      return res.json({
+        ok: true,
+        comment: {
+          id: updated.id,
+          content: updated.content,
+          updated_at: updated.updatedAt
+        }
+      });
+    } catch (err) {
+      console.error("[Edit Comment Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to update comment." });
+    }
   });
 
-  app.delete("/api/comments/:id", requireCsrf, (_req, res) => {
-    return res.status(403).json({
-      error: "Deleting comments is disabled when login is turned off."
-    });
+  // Delete comment/sub-comment (requires same-browser ownerToken OR Edit/Delete PIN)
+  app.delete("/api/comments/:id", requireCsrf, async (req, res) => {
+    try {
+      const commentId = String(req.params.id || "").trim();
+      const existing = await db.getCommentById(commentId);
+      if (!existing || existing.deleted) {
+        return res.status(404).json({ error: "Comment not found." });
+      }
+
+      const auth = verifyOwnership(req, existing, `cmt:${commentId}`);
+      if (!auth.ok) return res.status(auth.status).json({ error: auth.error, code: auth.code });
+
+      const result = await db.deleteComment(commentId);
+      return res.json({ ok: true, mode: result.mode });
+    } catch (err) {
+      console.error("[Delete Comment Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to delete comment." });
+    }
   });
 
   app.post("/api/comments/:id/report", requireCsrf, async (req, res) => {

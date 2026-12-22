@@ -21,8 +21,8 @@ Stack Strategy: Keep lightweight zero-build HTML5 + SCSS/CSS Custom Properties +
 | Phase 6 | Asset optimization & unused file cleanup *(requires user approval for deletions/renames)* | P2 | Pending | Compress 5.36 MB `carousel-2.png`, `Team.jpg`, `carousel-5.jpg`; remove `Thumbs.db`, duplicates, `links.php`, unused libs |
 | Phase 7 | API key restriction/rotation & backend proxy migration | P0 (Security) | Blocked (Owner Action) | Requires Google Cloud Console access by repo owner |
 | Phase 8 | Real content population for 5 pending sectors, 2 airports, Blogs & Team | P2 | Pending | Awaiting source project files & Google Sheet tabs |
-| Phase 9 | Blogs & Updates module (UI, SQLite migrations, APIs, storage, tests, docs) | P0 | Completed | Deployed live to Cloud Run (`https://abhilekh-blog-api-926628824213.asia-southeast1.run.app`); `12/12` API tests + QA pass |
-| Phase 10 | Live Outlook (`deepak.kumar8@shapoorji.com`) / Power Automate tenant connection | P1 | Pending (Tenant Setup) | Point webhooks to Cloud Run URL; note `/tmp` SQLite is ephemeral until migrated to Firestore/R2 |
+| Phase 9 | Blogs & Updates module (Open / no-password, Word-style editor, inline + gallery images, nested sub-comments, Firestore Enterprise) | P0 | Completed | Live on Cloud Run (`abhilekh-blog-api-00002-7kr`, `https://abhilekh-blog-api-926628824213.asia-southeast1.run.app`); `abhilekh-blog-db` connected & auto-seeded; `8/8` tests pass |
+| Phase 10 | Optional `.cloud.run` custom domain / future Cloud Storage for multi-MB files | P2 | Optional | Free Starter Tier Firestore blob storage handles images `<= 680 KB` persistently with zero extra setup |
 
 ---
 

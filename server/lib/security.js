@@ -93,6 +93,41 @@ function hashSessionToken(token) {
   return crypto.createHash("sha256").update(String(token || "")).digest("hex");
 }
 
+function generateOwnerToken() {
+  return crypto.randomBytes(32).toString("base64url");
+}
+
+function hashOwnerToken(token) {
+  return crypto.createHash("sha256").update(String(token || "")).digest("hex");
+}
+
+function isValidEditPin(pin) {
+  const s = String(pin || "").trim();
+  return s.length >= 4 && s.length <= 64;
+}
+
+function hashEditPin(pin) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(String(pin || "").trim(), salt, 32).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+function verifyEditPin(pin, stored) {
+  if (!pin || !stored || typeof stored !== "string") return false;
+  const parts = stored.split(":");
+  if (parts.length !== 2) return false;
+  const [salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  try {
+    const derived = crypto.scryptSync(String(pin).trim(), salt, 32);
+    const expected = Buffer.from(expectedHex, "hex");
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
 function generateId(prefix = "id") {
   return `${prefix}_${crypto.randomBytes(10).toString("hex")}`;
 }
@@ -311,6 +346,11 @@ module.exports = {
   constantTimeHexEqual,
   generateSessionToken,
   hashSessionToken,
+  generateOwnerToken,
+  hashOwnerToken,
+  isValidEditPin,
+  hashEditPin,
+  verifyEditPin,
   generateId,
   employeeUidFromEmail,
   slugify,

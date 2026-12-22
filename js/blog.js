@@ -23,6 +23,44 @@
   );
   const API_BASE = String(cfg.apiBaseUrl || "").replace(/\/+$/, "");
   const NAME_STORAGE_KEY = "abhilekh_blog_author_name";
+  const BLOG_OWNERS_KEY = "abhilekh_blog_owners";
+  const COMMENT_OWNERS_KEY = "abhilekh_comment_owners";
+
+  function readTokenMap(key) {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(key) || "{}");
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveOwnerToken(mapKey, id, token) {
+    if (!id || !token) return;
+    try {
+      const map = readTokenMap(mapKey);
+      map[id] = token;
+      localStorage.setItem(mapKey, JSON.stringify(map));
+    } catch {
+      // Ignore storage errors (e.g. private mode quota)
+    }
+  }
+
+  function getOwnerToken(mapKey, id) {
+    if (!id) return "";
+    return String(readTokenMap(mapKey)[id] || "");
+  }
+
+  function deleteOwnerToken(mapKey, id) {
+    if (!id) return;
+    try {
+      const map = readTokenMap(mapKey);
+      delete map[id];
+      localStorage.setItem(mapKey, JSON.stringify(map));
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
   const ALLOWED_TAGS = new Set([
     "P", "BR", "STRONG", "B", "EM", "I", "U", "S", "DEL", "SUB", "SUP",
@@ -425,6 +463,18 @@
           const html = quill.getSemanticHTML ? quill.getSemanticHTML() : quill.root.innerHTML;
           return API_BASE ? html.split(`${API_BASE}/api/images/`).join("/api/images/") : html;
         },
+        setHtml(rawHtml) {
+          quill.setText("");
+          const frag = buildSafeFragment(rawHtml || "");
+          const wrap = document.createElement("div");
+          wrap.append(frag);
+          if (quill.clipboard && typeof quill.clipboard.dangerouslyPasteHTML === "function") {
+            quill.clipboard.dangerouslyPasteHTML(wrap.innerHTML);
+          } else {
+            quill.root.replaceChildren(...wrap.childNodes);
+          }
+          updateCount();
+        },
         getText() {
           return quill.getText().trim();
         },
@@ -580,6 +630,10 @@
           const html = surface.innerHTML || "";
           return API_BASE ? html.split(`${API_BASE}/api/images/`).join("/api/images/") : html;
         },
+        setHtml(rawHtml) {
+          surface.replaceChildren(buildSafeFragment(rawHtml || ""));
+          updateCount();
+        },
         getText() {
           return (surface.textContent || "").trim();
         },
@@ -618,9 +672,10 @@
     const dialog = el("dialog", {
       id: "blogSubmitDialog",
       className: "blog-modal blog-modal--wide",
-      "aria-label": "Write and publish a blog article"
+      "aria-label": "Write or edit a blog article"
     });
 
+    const modalTitleEl = el("h2", { className: "h5 mb-0", text: "Write a Blog Article" });
     const closeBtn = el("button", {
       type: "button",
       className: "btn btn-sm btn-outline-secondary",
@@ -631,7 +686,7 @@
     const head = el("div", { className: "blog-modal-head" }, [
       el("div", { className: "d-flex align-items-center gap-2" }, [
         el("i", { className: "fas fa-file-alt text-primary", "aria-hidden": "true" }),
-        el("h2", { className: "h5 mb-0", text: "Write a Blog Article" })
+        modalTitleEl
       ]),
       closeBtn
     ]);
@@ -640,6 +695,12 @@
     const feedback = el("div", { className: "mb-3 d-none", role: "alert" });
     const successPane = el("div", { className: "d-none text-center py-3" });
 
+    // Edit context: null when creating, { slug, blogId, ownerToken, editPin } when editing
+    let editContext = null;
+    let existingGallery = []; // { image_id, image_url, image_filename, image_caption }
+    let removedImageIds = [];
+
+    const nameRow = el("div", { className: "row g-3" });
     const nameInput = el("input", {
       type: "text",
       id: "blogAuthorName",
@@ -654,8 +715,47 @@
       id: "blogAuthorEmail",
       className: "form-control",
       maxlength: "160",
-      placeholder: "Optional — for publish confirmation email"
+      placeholder: "Optional — for confirmation email"
     });
+    nameRow.append(
+      el("div", { className: "col-md-6" }, [
+        el("label", { className: "form-label small fw-semibold", for: "blogAuthorName", text: "Your Name *" }),
+        nameInput
+      ]),
+      el("div", { className: "col-md-6" }, [
+        el("label", { className: "form-label small fw-semibold", for: "blogAuthorEmail", text: "Email (Optional)" }),
+        emailInput
+      ])
+    );
+
+    const pinInput = el("input", {
+      type: "password",
+      id: "blogEditPin",
+      className: "form-control",
+      minlength: "4",
+      maxlength: "64",
+      autocomplete: "new-password",
+      placeholder: "e.g. 4+ character PIN or passphrase"
+    });
+    const togglePinBtn = el("button", {
+      type: "button",
+      className: "btn btn-outline-secondary",
+      "aria-pressed": "false",
+      "aria-label": "Show PIN",
+      text: "Show",
+      onClick: () => {
+        const show = pinInput.type === "password";
+        pinInput.type = show ? "text" : "password";
+        togglePinBtn.setAttribute("aria-pressed", String(show));
+        togglePinBtn.textContent = show ? "Hide" : "Show";
+      }
+    });
+    const pinBlock = el("div", { className: "p-3 rounded-3 border bg-light" }, [
+      el("label", { className: "form-label small fw-semibold mb-1", for: "blogEditPin", text: "Edit / Delete PIN *" }),
+      el("div", { className: "small text-muted mb-2", text: "Same browser gets automatic Edit/Delete access. Save this PIN to edit or delete from another browser, laptop, or Incognito." }),
+      el("div", { className: "input-group" }, [pinInput, togglePinBtn])
+    ]);
+
     const titleInput = el("input", {
       type: "text",
       id: "blogTitleInput",
@@ -695,6 +795,13 @@
       onStatus: (msg) => setFeedback(msg, "info"),
       onError: (msg) => setFeedback(msg, "error")
     });
+
+    const existingGalleryWrap = el("div", { className: "d-none mb-2" });
+    const existingGalleryGrid = el("div", { className: "upload-preview-grid mt-1" });
+    existingGalleryWrap.append(
+      el("div", { className: "small fw-semibold text-muted mb-1", text: "Current gallery photos (click trash to remove)" }),
+      existingGalleryGrid
+    );
 
     const fileInput = el("input", {
       type: "file",
@@ -743,17 +850,45 @@
       ]
     );
 
+    const publishLabel = el("span", { text: " Publish Blog" });
     const publishBtn = el("button", { type: "submit", className: "btn btn-primary" }, [
       el("i", { className: "fas fa-paper-plane", "aria-hidden": "true" }),
-      " Publish Blog"
+      publishLabel
     ]);
+    const footerHint = el("span", { className: "small text-muted", text: "Same-browser auto Edit/Delete + cross-device PIN." });
+
+    function renderExistingGallery() {
+      const kept = existingGallery.filter((img) => !removedImageIds.includes(img.image_id));
+      existingGalleryWrap.classList.toggle("d-none", !editContext || kept.length === 0);
+      existingGalleryGrid.replaceChildren(
+        ...kept.map((img) =>
+          el("div", { className: "upload-preview-card" }, [
+            el("img", { src: resolveAssetUrl(img.image_url), alt: img.alt_text || img.image_filename || "Photo" }),
+            el("div", { className: "upload-preview-meta" }, [
+              el("div", { className: "d-flex align-items-center justify-content-between gap-1" }, [
+                el("span", { className: "small text-truncate", text: img.image_caption || img.image_filename || "Saved photo" }),
+                el("button", {
+                  type: "button",
+                  className: "btn btn-outline-danger btn-sm py-0 px-2",
+                  "aria-label": "Remove saved photo",
+                  onClick: () => {
+                    removedImageIds.push(img.image_id);
+                    renderExistingGallery();
+                  }
+                }, [el("i", { className: "fas fa-trash-alt fa-xs", "aria-hidden": "true" })])
+              ])
+            ])
+          ])
+        )
+      );
+    }
 
     function renderPreviews() {
       const cards = selectedPhotos.map((item, idx) => {
         const capInput = el("input", {
           type: "text",
           className: "form-control form-control-sm",
-          placeholder: idx === 0 ? "Cover caption (optional)" : "Caption (optional)",
+          placeholder: idx === 0 && !editContext ? "Cover caption (optional)" : "Caption (optional)",
           value: item.caption,
           maxlength: "200",
           onInput: (e) => { item.caption = e.target.value; }
@@ -762,7 +897,7 @@
         return el("div", { className: "upload-preview-card" }, [
           el("img", { src: item.previewUrl, alt: item.file.name }),
           el("div", { className: "upload-preview-meta" }, [
-            el("div", { className: "small fw-semibold text-truncate", text: idx === 0 ? `Cover · ${item.file.name}` : item.file.name }),
+            el("div", { className: "small fw-semibold text-truncate", text: idx === 0 && !editContext ? `Cover · ${item.file.name}` : item.file.name }),
             capInput,
             el("div", { className: "d-flex gap-1" }, [
               el("button", {
@@ -794,8 +929,9 @@
 
     async function addFiles(fileList) {
       setFeedback("");
+      const existingCount = existingGallery.filter((img) => !removedImageIds.includes(img.image_id)).length;
       for (const f of Array.from(fileList)) {
-        if (selectedPhotos.length >= cfg.maxImages) {
+        if (existingCount + selectedPhotos.length >= cfg.maxImages) {
           setFeedback(`Maximum ${cfg.maxImages} photographs allowed per article.`);
           break;
         }
@@ -840,15 +976,23 @@
         className: "d-grid gap-3",
         onSubmit: async (e) => {
           e.preventDefault();
-          const authorName = nameInput.value.trim();
           const title = titleInput.value.trim();
           const html = editor.getHtml();
           const plainText = editor.getText();
 
-          if (authorName.length < 2) {
-            setFeedback("Please enter your name (at least 2 characters).");
-            nameInput.focus();
-            return;
+          if (!editContext) {
+            const authorName = nameInput.value.trim();
+            const editPin = pinInput.value.trim();
+            if (authorName.length < 2) {
+              setFeedback("Please enter your name (at least 2 characters).");
+              nameInput.focus();
+              return;
+            }
+            if (editPin.length < 4 || editPin.length > 64) {
+              setFeedback("Please set an Edit/Delete PIN (4 to 64 characters).");
+              pinInput.focus();
+              return;
+            }
           }
           if (title.length < 5) {
             setFeedback("Please enter a blog title (at least 5 characters).");
@@ -862,27 +1006,52 @@
           }
 
           publishBtn.disabled = true;
-          setFeedback("Publishing your article…", "info");
+          const isEditing = Boolean(editContext);
+          setFeedback(isEditing ? "Saving changes…" : "Publishing your article…", "info");
 
           const fd = new FormData();
-          fd.append("authorName", authorName);
-          fd.append("authorEmail", emailInput.value.trim());
           fd.append("title", title);
           fd.append("category", catSelect.value);
           fd.append("shortDescription", descInput.value.trim());
           fd.append("contentHtml", html);
           fd.append("content", plainText);
-          fd.append("website", trapInput.value);
           fd.append("captions", JSON.stringify(selectedPhotos.map((p) => p.caption)));
           selectedPhotos.forEach((p) => fd.append("images", p.file, p.file.name));
 
           try {
+            if (isEditing) {
+              fd.append("removedImageIds", JSON.stringify(removedImageIds));
+              const headers = {};
+              if (editContext.ownerToken) headers["X-Abhilekh-Owner-Token"] = editContext.ownerToken;
+              if (editContext.editPin) headers["X-Abhilekh-Edit-Pin"] = editContext.editPin;
+
+              await apiRequest(`/api/blogs/${encodeURIComponent(editContext.slug)}`, {
+                method: "PATCH",
+                headers,
+                body: fd,
+                timeoutMs: 45000
+              });
+              dialog.close();
+              location.reload();
+              return;
+            }
+
+            const authorName = nameInput.value.trim();
+            fd.append("authorName", authorName);
+            fd.append("authorEmail", emailInput.value.trim());
+            fd.append("editPin", pinInput.value.trim());
+            fd.append("website", trapInput.value);
+
             const res = await apiRequest("/api/blogs", {
               method: "POST",
               body: fd,
               timeoutMs: 45000
             });
             saveDisplayName(authorName);
+            if (res.ownerToken && res.article?.blog_id) {
+              saveOwnerToken(BLOG_OWNERS_KEY, res.article.blog_id, res.ownerToken);
+            }
+
             const publishedUrl = articleHref(res.article.slug, false);
             const absoluteDisplay = res.article.absoluteUrl || new URL(publishedUrl, location.origin).href;
 
@@ -891,6 +1060,7 @@
             renderPreviews();
             titleInput.value = "";
             descInput.value = "";
+            pinInput.value = "";
             editor.clear();
 
             const copyBtn = el("button", {
@@ -916,7 +1086,7 @@
               el("h3", { className: "h5 mb-2", text: "Your Blog Is Now Live!" }),
               el("p", {
                 className: "small text-muted mb-3",
-                text: `Article ${res.article.blog_id} has been published to Blogs & Updates.`
+                text: `Article ${res.article.blog_id} is published. Edit/Delete is unlocked automatically on this browser — keep your PIN to edit or delete from another device.`
               }),
               el("div", { className: "p-2 bg-light border rounded small font-monospace mb-3 text-break", text: absoluteDisplay }),
               el("div", { className: "d-flex flex-wrap justify-content-center gap-2" }, [
@@ -938,7 +1108,7 @@
             );
             successPane.classList.remove("d-none");
           } catch (err) {
-            setFeedback(err.message || "Unable to publish article.");
+            setFeedback(err.message || (isEditing ? "Unable to save changes." : "Unable to publish article."));
           } finally {
             publishBtn.disabled = false;
           }
@@ -946,16 +1116,8 @@
       },
       [
         el("div", { className: "visually-hidden", "aria-hidden": "true" }, [trapInput]),
-        el("div", { className: "row g-3" }, [
-          el("div", { className: "col-md-6" }, [
-            el("label", { className: "form-label small fw-semibold", for: "blogAuthorName", text: "Your Name *" }),
-            nameInput
-          ]),
-          el("div", { className: "col-md-6" }, [
-            el("label", { className: "form-label small fw-semibold", for: "blogAuthorEmail", text: "Email (Optional)" }),
-            emailInput
-          ])
-        ]),
+        nameRow,
+        pinBlock,
         el("div", { className: "row g-3" }, [
           el("div", { className: "col-md-8" }, [
             el("label", { className: "form-label small fw-semibold", for: "blogTitleInput", text: "Blog Title *" }),
@@ -976,13 +1138,14 @@
         ]),
         el("div", {}, [
           el("label", { className: "form-label small fw-semibold", text: "Attached Photographs Gallery (Optional)" }),
+          existingGalleryWrap,
           fileInput,
           replaceInput,
           dropzone,
           previewGrid
         ]),
         el("div", { className: "d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top" }, [
-          el("span", { className: "small text-muted", text: "No login required · Publishes immediately to Blogs & Updates." }),
+          footerHint,
           el("div", { className: "d-flex gap-2" }, [
             el("button", { type: "button", className: "btn btn-outline-secondary", text: "Cancel", onClick: () => dialog.close() }),
             publishBtn
@@ -999,7 +1162,64 @@
     dialog.append(head, body);
     document.body.append(dialog);
 
-    submitDialogState = { dialog, form, successPane, nameInput, catSelect, setFeedback };
+    submitDialogState = {
+      dialog,
+      form,
+      successPane,
+      modalTitleEl,
+      nameRow,
+      pinBlock,
+      nameInput,
+      pinInput,
+      titleInput,
+      catSelect,
+      descInput,
+      editor,
+      publishLabel,
+      footerHint,
+      setFeedback,
+      setMode(ctx, article) {
+        editContext = ctx || null;
+        selectedPhotos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+        selectedPhotos = [];
+        removedImageIds = [];
+        renderPreviews();
+
+        if (editContext && article) {
+          modalTitleEl.textContent = "Edit Blog Article";
+          publishLabel.textContent = " Save Changes";
+          footerHint.textContent = `Editing ${article.blog_id} · URL stays unchanged.`;
+          nameRow.classList.add("d-none");
+          pinBlock.classList.add("d-none");
+          nameInput.required = false;
+          pinInput.required = false;
+          titleInput.value = article.title || "";
+          catSelect.value = article.category_slug || "";
+          descInput.value = article.excerpt || "";
+          editor.setHtml(article.content_html || "");
+          existingGallery = Array.isArray(article.images) ? article.images.slice() : [];
+          renderExistingGallery();
+        } else {
+          modalTitleEl.textContent = "Write a Blog Article";
+          publishLabel.textContent = " Publish Blog";
+          footerHint.textContent = "Same-browser auto Edit/Delete + cross-device PIN.";
+          nameRow.classList.remove("d-none");
+          pinBlock.classList.remove("d-none");
+          nameInput.required = true;
+          pinInput.required = true;
+          if (!nameInput.value) nameInput.value = getSavedName();
+          pinInput.value = "";
+          pinInput.type = "password";
+          togglePinBtn.setAttribute("aria-pressed", "false");
+          togglePinBtn.textContent = "Show";
+          titleInput.value = "";
+          descInput.value = "";
+          editor.clear();
+          existingGallery = [];
+          renderExistingGallery();
+        }
+      }
+    };
     return submitDialogState;
   }
 
@@ -1007,13 +1227,34 @@
     const state = ensureSubmitDialog();
     const cats = await loadCategoryOptions();
     state.catSelect.replaceChildren(...cats.map((c) => el("option", { value: c.slug, text: c.name })));
-    if (!state.nameInput.value) state.nameInput.value = getSavedName();
+    state.setMode(null, null);
     state.setFeedback("");
     state.successPane.classList.add("d-none");
     state.form.classList.remove("d-none");
     if (typeof state.dialog.showModal === "function") state.dialog.showModal();
     else state.dialog.setAttribute("open", "");
     state.nameInput.focus();
+  }
+
+  async function openEditBlogDialog(article, authProof) {
+    const state = ensureSubmitDialog();
+    const cats = await loadCategoryOptions();
+    state.catSelect.replaceChildren(...cats.map((c) => el("option", { value: c.slug, text: c.name })));
+    state.setMode(
+      {
+        slug: article.slug,
+        blogId: article.blog_id,
+        ownerToken: authProof.ownerToken || "",
+        editPin: authProof.editPin || ""
+      },
+      article
+    );
+    state.setFeedback("");
+    state.successPane.classList.add("d-none");
+    state.form.classList.remove("d-none");
+    if (typeof state.dialog.showModal === "function") state.dialog.showModal();
+    else state.dialog.setAttribute("open", "");
+    state.titleInput.focus();
   }
 
   function initSubmitTriggers() {
@@ -1294,6 +1535,8 @@
       totalComments: 0,
       hasMore: false,
       activeReplyFor: null,
+      activeEditFor: null,
+      activeDeleteFor: null,
       activeReportFor: null,
       composerOpen: true
     };
@@ -1350,6 +1593,16 @@
         minlength: "2",
         maxlength: "100"
       });
+      const pinInput = el("input", {
+        type: "password",
+        className: "form-control form-control-sm",
+        placeholder: "Edit/Delete PIN (4+ chars) *",
+        title: "Automatic Edit/Delete on this browser; use this PIN on another browser or device.",
+        required: true,
+        minlength: "4",
+        maxlength: "64",
+        autocomplete: "new-password"
+      });
       const emailInput = el("input", {
         type: "email",
         className: "form-control form-control-sm",
@@ -1359,7 +1612,7 @@
       const textArea = el("textarea", {
         className: "form-control",
         rows: "3",
-        placeholder: "Write a comment, question, or insight… (no login required)",
+        placeholder: "Write a comment, question, or insight…",
         required: true,
         minlength: "2",
         maxlength: "2000"
@@ -1376,11 +1629,18 @@
           onSubmit: async (e) => {
             e.preventDefault();
             const authorName = nameInput.value.trim();
+            const editPin = pinInput.value.trim();
             const content = textArea.value.trim();
             if (authorName.length < 2) {
               msgEl.className = "blog-feedback blog-feedback--error mt-2";
               msgEl.textContent = "Please enter your name (at least 2 characters).";
               nameInput.focus();
+              return;
+            }
+            if (editPin.length < 4) {
+              msgEl.className = "blog-feedback blog-feedback--error mt-2";
+              msgEl.textContent = "Please enter an Edit/Delete PIN (at least 4 characters).";
+              pinInput.focus();
               return;
             }
             if (content.length < 2) {
@@ -1392,18 +1652,23 @@
             submitBtn.disabled = true;
             msgEl.className = "d-none";
             try {
-              await apiRequest(`/api/blogs/${encodeURIComponent(slug)}/comments`, {
+              const res = await apiRequest(`/api/blogs/${encodeURIComponent(slug)}/comments`, {
                 method: "POST",
                 json: {
                   authorName,
                   authorEmail: emailInput.value.trim(),
+                  editPin,
                   content,
                   website: trap.value,
                   clientRequestId: reqId
                 }
               });
+              if (res.ownerToken && res.comment?.id) {
+                saveOwnerToken(COMMENT_OWNERS_KEY, res.comment.id, res.ownerToken);
+              }
               saveDisplayName(authorName);
               textArea.value = "";
+              pinInput.value = "";
               reqId = makeClientRequestId();
               state.page = 1;
               await loadComments(false);
@@ -1418,18 +1683,24 @@
         [
           el("div", { className: "visually-hidden", "aria-hidden": "true" }, [trap]),
           el("div", { className: "row g-2 mb-2" }, [
-            el("div", { className: "col-sm-6" }, [nameInput]),
-            el("div", { className: "col-sm-6" }, [emailInput])
+            el("div", { className: "col-sm-4" }, [nameInput]),
+            el("div", { className: "col-sm-4" }, [pinInput]),
+            el("div", { className: "col-sm-4" }, [emailInput])
           ]),
           textArea,
           msgEl,
-          el("div", { className: "d-flex justify-content-end gap-2 mt-2" }, [submitBtn])
+          el("div", { className: "d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2" }, [
+            el("span", { className: "small text-muted", text: "Auto Edit/Delete on this browser; use your PIN on other devices." }),
+            submitBtn
+          ])
         ]
       );
       composerHost.replaceChildren(form);
     }
 
     function renderCommentNode(comment) {
+      const savedToken = getOwnerToken(COMMENT_OWNERS_KEY, comment.id);
+      const edited = comment.updated_at && comment.created_at && comment.updated_at !== comment.created_at && !comment.is_deleted;
       const actions = [];
       if (!comment.is_deleted) {
         actions.push(
@@ -1438,6 +1709,8 @@
             className: "comment-action-btn",
             onClick: () => {
               state.activeReplyFor = state.activeReplyFor === comment.id ? null : comment.id;
+              state.activeEditFor = null;
+              state.activeDeleteFor = null;
               state.activeReportFor = null;
               renderComments();
             }
@@ -1445,9 +1718,35 @@
           el("button", {
             type: "button",
             className: "comment-action-btn",
+            title: savedToken ? "Edit automatically (same browser)" : "Edit using your PIN",
+            onClick: () => {
+              state.activeEditFor = state.activeEditFor === comment.id ? null : comment.id;
+              state.activeReplyFor = null;
+              state.activeDeleteFor = null;
+              state.activeReportFor = null;
+              renderComments();
+            }
+          }, [el("i", { className: "fas fa-edit", "aria-hidden": "true" }), " Edit"]),
+          el("button", {
+            type: "button",
+            className: "comment-action-btn comment-action-btn--danger",
+            title: savedToken ? "Delete automatically (same browser)" : "Delete using your PIN",
+            onClick: () => {
+              state.activeDeleteFor = state.activeDeleteFor === comment.id ? null : comment.id;
+              state.activeReplyFor = null;
+              state.activeEditFor = null;
+              state.activeReportFor = null;
+              renderComments();
+            }
+          }, [el("i", { className: "fas fa-trash-alt", "aria-hidden": "true" }), " Delete"]),
+          el("button", {
+            type: "button",
+            className: "comment-action-btn",
             onClick: () => {
               state.activeReportFor = state.activeReportFor === comment.id ? null : comment.id;
               state.activeReplyFor = null;
+              state.activeEditFor = null;
+              state.activeDeleteFor = null;
               renderComments();
             }
           }, [el("i", { className: "far fa-flag", "aria-hidden": "true" }), " Report"])
@@ -1463,7 +1762,7 @@
               el("div", {
                 className: "text-muted",
                 style: "font-size: 0.76rem;",
-                text: formatDateTime(comment.created_at)
+                text: `${formatDateTime(comment.created_at)}${edited ? " · edited" : ""}`
               })
             ])
           ])
@@ -1472,16 +1771,130 @@
         actions.length ? el("div", { className: "comment-actions" }, actions) : null
       ];
 
+      // Inline Edit Form (auto on same browser; asks for PIN on other browsers/devices)
+      if (state.activeEditFor === comment.id) {
+        const ta = el("textarea", { className: "form-control form-control-sm", rows: "3", maxlength: "2000", required: true });
+        ta.value = comment.content;
+        const pinInput = el("input", {
+          type: "password",
+          className: "form-control form-control-sm mb-2",
+          placeholder: "Enter Edit/Delete PIN used for this comment *",
+          required: true,
+          autocomplete: "current-password"
+        });
+        const msg = el("div", { className: "d-none mt-2", role: "alert" });
+        const saveBtn = el("button", { type: "submit", className: "btn btn-primary btn-sm", text: "Save Changes" });
+
+        children.push(
+          el("form", {
+            className: "comment-inline-form",
+            onSubmit: async (e) => {
+              e.preventDefault();
+              saveBtn.disabled = true;
+              msg.className = "d-none";
+              const headers = {};
+              if (savedToken) headers["X-Abhilekh-Owner-Token"] = savedToken;
+              if (!savedToken) headers["X-Abhilekh-Edit-Pin"] = pinInput.value.trim();
+
+              try {
+                await apiRequest(`/api/comments/${encodeURIComponent(comment.id)}`, {
+                  method: "PATCH",
+                  headers,
+                  json: { content: ta.value.trim() }
+                });
+                state.activeEditFor = null;
+                state.page = 1;
+                await loadComments(false);
+              } catch (err) {
+                msg.className = "blog-feedback blog-feedback--error mt-2";
+                msg.textContent = err.message || "Unable to update comment.";
+              } finally {
+                saveBtn.disabled = false;
+              }
+            }
+          }, [
+            el("div", { className: "small fw-semibold mb-1", text: savedToken ? "Edit Comment" : "Edit Comment (PIN required on this device)" }),
+            !savedToken ? pinInput : null,
+            ta,
+            msg,
+            el("div", { className: "d-flex justify-content-end gap-2 mt-2" }, [
+              el("button", { type: "button", className: "btn btn-outline-secondary btn-sm", text: "Cancel", onClick: () => { state.activeEditFor = null; renderComments(); } }),
+              saveBtn
+            ])
+          ].filter(Boolean))
+        );
+      }
+
+      // Inline Delete Confirmation (auto on same browser; asks for PIN on other browsers/devices)
+      if (state.activeDeleteFor === comment.id) {
+        const pinInput = el("input", {
+          type: "password",
+          className: "form-control form-control-sm mb-2",
+          placeholder: "Enter Edit/Delete PIN used for this comment *",
+          required: true,
+          autocomplete: "current-password"
+        });
+        const msg = el("div", { className: "d-none mt-2", role: "alert" });
+        const delBtn = el("button", { type: "submit", className: "btn btn-danger btn-sm", text: "Confirm Delete" });
+
+        children.push(
+          el("form", {
+            className: "comment-inline-form",
+            onSubmit: async (e) => {
+              e.preventDefault();
+              delBtn.disabled = true;
+              msg.className = "d-none";
+              const headers = {};
+              if (savedToken) headers["X-Abhilekh-Owner-Token"] = savedToken;
+              if (!savedToken) headers["X-Abhilekh-Edit-Pin"] = pinInput.value.trim();
+
+              try {
+                await apiRequest(`/api/comments/${encodeURIComponent(comment.id)}`, {
+                  method: "DELETE",
+                  headers
+                });
+                deleteOwnerToken(COMMENT_OWNERS_KEY, comment.id);
+                state.activeDeleteFor = null;
+                state.page = 1;
+                await loadComments(false);
+              } catch (err) {
+                msg.className = "blog-feedback blog-feedback--error mt-2";
+                msg.textContent = err.message || "Unable to delete comment.";
+              } finally {
+                delBtn.disabled = false;
+              }
+            }
+          }, [
+            el("div", { className: "small fw-semibold text-danger mb-2", text: savedToken ? "Delete this comment?" : "Enter Edit/Delete PIN to delete this comment:" }),
+            !savedToken ? pinInput : null,
+            msg,
+            el("div", { className: "d-flex justify-content-end gap-2 mt-2" }, [
+              el("button", { type: "button", className: "btn btn-outline-secondary btn-sm", text: "Cancel", onClick: () => { state.activeDeleteFor = null; renderComments(); } }),
+              delBtn
+            ])
+          ].filter(Boolean))
+        );
+      }
+
       // Inline Reply / Sub-comment Form (works on comments AND nested replies!)
       if (state.activeReplyFor === comment.id) {
         const nameInput = el("input", {
           type: "text",
-          className: "form-control form-control-sm mb-2",
+          className: "form-control form-control-sm",
           placeholder: "Your name *",
           value: getSavedName(),
           required: true,
           minlength: "2",
           maxlength: "100"
+        });
+        const pinInput = el("input", {
+          type: "password",
+          className: "form-control form-control-sm",
+          placeholder: "Edit/Delete PIN (4+ chars) *",
+          required: true,
+          minlength: "4",
+          maxlength: "64",
+          autocomplete: "new-password"
         });
         const ta = el("textarea", {
           className: "form-control form-control-sm",
@@ -1500,23 +1913,28 @@
             onSubmit: async (e) => {
               e.preventDefault();
               const authorName = nameInput.value.trim();
+              const editPin = pinInput.value.trim();
               const content = ta.value.trim();
-              if (authorName.length < 2 || content.length < 2) {
+              if (authorName.length < 2 || editPin.length < 4 || content.length < 2) {
                 msg.className = "blog-feedback blog-feedback--error mt-2";
-                msg.textContent = "Please enter your name and reply text.";
+                msg.textContent = "Please enter your name, a 4+ char Edit/Delete PIN, and reply text.";
                 return;
               }
               replyBtn.disabled = true;
               try {
-                await apiRequest(`/api/blogs/${encodeURIComponent(slug)}/comments`, {
+                const res = await apiRequest(`/api/blogs/${encodeURIComponent(slug)}/comments`, {
                   method: "POST",
                   json: {
                     authorName,
+                    editPin,
                     content,
                     parentId: comment.id,
                     clientRequestId: reqId
                   }
                 });
+                if (res.ownerToken && res.comment?.id) {
+                  saveOwnerToken(COMMENT_OWNERS_KEY, res.comment.id, res.ownerToken);
+                }
                 saveDisplayName(authorName);
                 state.activeReplyFor = null;
                 state.page = 1;
@@ -1529,7 +1947,10 @@
               }
             }
           }, [
-            nameInput,
+            el("div", { className: "row g-2 mb-2" }, [
+              el("div", { className: "col-sm-6" }, [nameInput]),
+              el("div", { className: "col-sm-6" }, [pinInput])
+            ]),
             ta,
             msg,
             el("div", { className: "d-flex justify-content-end gap-2 mt-2" }, [
@@ -1618,6 +2039,72 @@
     loadComments(false);
   }
 
+  // Native PIN / Delete Confirmation Dialog for Blog Posts (Option 3)
+  function openBlogAuthDialog({ title, description, confirmLabel, danger = false, requirePin, onConfirm }) {
+    const dialog = el("dialog", { className: "blog-modal", "aria-label": title });
+    const pinInput = el("input", {
+      type: "password",
+      className: "form-control",
+      placeholder: "Enter the Edit/Delete PIN set when publishing",
+      required: requirePin,
+      autocomplete: "current-password"
+    });
+    const feedback = el("div", { className: "d-none mb-3", role: "alert" });
+    const submitBtn = el("button", {
+      type: "submit",
+      className: `btn ${danger ? "btn-danger" : "btn-primary"}`,
+      text: confirmLabel
+    });
+
+    const close = () => {
+      dialog.close();
+      dialog.remove();
+    };
+
+    const form = el("form", {
+      className: "d-grid gap-3",
+      onSubmit: async (e) => {
+        e.preventDefault();
+        submitBtn.disabled = true;
+        feedback.className = "d-none";
+        try {
+          await onConfirm(requirePin ? pinInput.value.trim() : "");
+          close();
+        } catch (err) {
+          feedback.className = "blog-feedback blog-feedback--error mb-1";
+          feedback.textContent = err.message || "Verification failed.";
+        } finally {
+          submitBtn.disabled = false;
+        }
+      }
+    }, [
+      el("p", { className: "small text-body mb-0", text: description }),
+      requirePin
+        ? el("div", {}, [
+            el("label", { className: "form-label small fw-semibold", text: "Edit / Delete PIN" }),
+            pinInput
+          ])
+        : null,
+      feedback,
+      el("div", { className: "d-flex justify-content-end gap-2 pt-2 border-top" }, [
+        el("button", { type: "button", className: "btn btn-outline-secondary", text: "Cancel", onClick: close }),
+        submitBtn
+      ])
+    ].filter(Boolean));
+
+    dialog.append(
+      el("div", { className: "blog-modal-head" }, [
+        el("h2", { className: "h5 mb-0", text: title }),
+        el("button", { type: "button", className: "btn btn-sm btn-outline-secondary", text: "Close", onClick: close })
+      ]),
+      el("div", { className: "blog-modal-body" }, [form])
+    );
+    dialog.addEventListener("click", (e) => { if (e.target === dialog) close(); });
+    document.body.append(dialog);
+    dialog.showModal();
+    if (requirePin) pinInput.focus();
+  }
+
   // =========================================================================
   // Individual Blog Article Page (/learning/blogs/:slug)
   // =========================================================================
@@ -1665,6 +2152,61 @@
         [el("i", { className: "fas fa-link", "aria-hidden": "true" }), " Copy Link"]
       );
 
+      const savedBlogToken = getOwnerToken(BLOG_OWNERS_KEY, article.blog_id);
+      const editPostBtn = el("button", {
+        type: "button",
+        className: "btn btn-outline-primary btn-sm",
+        title: savedBlogToken ? "Edit automatically (same browser)" : "Edit using your Edit/Delete PIN",
+        onClick: () => {
+          if (savedBlogToken) {
+            openEditBlogDialog(article, { ownerToken: savedBlogToken });
+            return;
+          }
+          openBlogAuthDialog({
+            title: "Verify Post PIN to Edit",
+            description: "You're viewing this post from another browser or device. Enter the Edit/Delete PIN set when publishing to unlock editing.",
+            confirmLabel: "Unlock Editor",
+            requirePin: true,
+            onConfirm: async (pin) => {
+              await apiRequest(`/api/blogs/${encodeURIComponent(article.slug)}/verify-ownership`, {
+                method: "POST",
+                headers: { "X-Abhilekh-Edit-Pin": pin }
+              });
+              openEditBlogDialog(article, { editPin: pin });
+            }
+          });
+        }
+      }, [el("i", { className: "fas fa-edit", "aria-hidden": "true" }), " Edit Post"]);
+
+      const deletePostBtn = el("button", {
+        type: "button",
+        className: "btn btn-outline-danger btn-sm",
+        title: savedBlogToken ? "Delete automatically (same browser)" : "Delete using your Edit/Delete PIN",
+        onClick: () => {
+          openBlogAuthDialog({
+            title: "Delete Blog Article",
+            description: savedBlogToken
+              ? `Permanently delete "${article.title}" along with its gallery photos and comments? This cannot be undone.`
+              : `Enter the Edit/Delete PIN set when publishing to permanently delete "${article.title}".`,
+            confirmLabel: "Delete Permanently",
+            danger: true,
+            requirePin: !savedBlogToken,
+            onConfirm: async (pin) => {
+              const headers = {};
+              if (savedBlogToken) headers["X-Abhilekh-Owner-Token"] = savedBlogToken;
+              else headers["X-Abhilekh-Edit-Pin"] = pin;
+              await apiRequest(`/api/blogs/${encodeURIComponent(article.slug)}`, {
+                method: "DELETE",
+                headers
+              });
+              deleteOwnerToken(BLOG_OWNERS_KEY, article.blog_id);
+              const backHref = API_BASE && !location.origin.startsWith(API_BASE) ? `${API_BASE}/learning/blogs` : "/learning/blogs";
+              location.href = backHref;
+            }
+          });
+        }
+      }, [el("i", { className: "fas fa-trash-alt", "aria-hidden": "true" }), " Delete"]);
+
       const header = el("header", { className: "article-header" }, [
         el("span", { className: "blog-cat-badge", text: article.category || "Updates" }),
         el("h1", { className: "article-title", text: article.title }),
@@ -1676,7 +2218,9 @@
               el("div", { className: "small text-muted", text: `Published ${formatDate(article.published_at)} · ${article.blog_id}` })
             ])
           ]),
-          el("div", { className: "share-bar", "aria-label": "Share this article" }, [
+          el("div", { className: "share-bar", "aria-label": "Article actions" }, [
+            editPostBtn,
+            deletePostBtn,
             copyBtn,
             el("a", { href: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareUrl)}`, target: "_blank", rel: "noopener noreferrer", className: "btn btn-outline-primary btn-sm" }, [
               el("i", { className: "fab fa-linkedin", "aria-hidden": "true" }), " LinkedIn"

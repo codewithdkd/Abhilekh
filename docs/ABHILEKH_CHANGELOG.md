@@ -579,4 +579,111 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 - **GitHub Push:** Waiting for user permission before pushing to `origin/main`.
 
 ### Development Status
-- Session 14 Changes: **Completed & QA-verified locally (ready to push & redeploy Cloud Run)**
+- Session 14 Changes: **Completed, QA-verified & pushed (`0c21ccf`)**
+
+---
+
+## Session 15 — Redeploy Open Blog API to Cloud Run (`abhilekh-blog-api-00002-7kr`)
+
+### Session Information
+- **Date & Time:** 2026-12-22 06:16–06:19 UTC
+- **Development Phase:** Production Deployment (Cloud Run Starter Tier)
+- **Objective:** Resolve the `Failed to fetch` CORS/version mismatch on GitHub Pages by redeploying `abhilekh-blog-api` in `arcane-vault-x52jj` (`asia-southeast1`) with the open passwordless code (`0c21ccf`), Firestore Enterprise (`abhilekh-blog-db`), and `FirestoreBlobStorage`.
+
+### Changes Performed
+- Updated `.gcloudignore` to also exclude `.firebaserc`, `.turbo/`, `coverage/`, `*.map`, and `*.tsbuildinfo`.
+- Redeployed **`abhilekh-blog-api`** (revision **`abhilekh-blog-api-00002-7kr`**, `nodejs22`, `--no-build --run-upload`, `--max=1 --no-cpu-boost`, `--allow-unauthenticated`) with env vars:
+  - `NODE_ENV=production`, `FIREBASE_PROJECT_ID=arcane-vault-x52jj`, `FIRESTORE_DATABASE_ID=abhilekh-blog-db`, `DB_BACKEND=firestore`, `STORAGE_PROVIDER=firestore`, `MAIL_MODE=disabled`, `SITE_BASE_URL`, `CORS_ALLOWED_ORIGINS`.
+- Stopped local preview servers (`task-519` on port `8088` and `task-82` on port `8765`).
+
+### Files Modified
+- `.gcloudignore` — Excluded `.firebaserc` and build/coverage/map artifacts from Cloud Run source upload.
+- `docs/ABHILEKH_CHANGELOG.md` — Logged Session 15.
+
+### Testing
+- **Live `GET /api/health`:** **PASS (`200 OK`)** — `{"ok":true,"service":"abhilekh-blog-api","mode":"open-no-password","backend":"firestore","mailMode":"disabled"}`.
+- **Live `OPTIONS /api/blogs` CORS Preflight (`https://codewithdkd.github.io`):** **PASS (`204 No Content`)** — returned `access-control-allow-origin: https://codewithdkd.github.io`, `access-control-allow-credentials: true`, `access-control-allow-methods: GET,POST,PATCH,DELETE,OPTIONS`, `access-control-allow-headers: Content-Type,X-Abhilekh-CSRF`.
+- **Live `GET /api/blogs/categories`:** **PASS (`200 OK`)** — connected to Firestore Enterprise `abhilekh-blog-db`, auto-seeded and returned all 8 default categories (`published_count: 0`).
+- **Pending live browser test:** User to publish a test blog + inline image + comment/sub-comment from `https://codewithdkd.github.io/Abhilekh/learning/blogs.html` to confirm end-to-end production write.
+
+### Development Status
+- Session 15 (Cloud Run Open Blog Redeploy): **Completed & Live**
+
+---
+
+## Session 16 — Option 3 Ownership (Auto Same-Browser Token + Cross-Device Edit/Delete PIN) for Blogs & Comments
+
+### Session Information
+- **Date & Time:** 2026-12-22 06:59 UTC
+- **Development Phase:** Blog Module Enhancement (Ownership & Edit/Delete Access Control)
+- **Objective:** Implement Option 3 Edit/Delete ownership for **both blogs and comments (including nested sub-comments)** without reintroducing login, passwords, or OTP: automatic Edit/Delete access on the same browser/laptop via an opaque random `ownerToken`, and Edit/Delete PIN verification on different browsers, different laptops, incognito mode, or after browser data is cleared.
+
+### Changes Performed
+- **`server/lib/security.js`:** Added `generateOwnerToken()` (CSPRNG 32-byte `base64url`), `hashOwnerToken()` (SHA-256), `isValidEditPin()` (4–64 chars), `hashEditPin()` (random 16-byte salt + `crypto.scryptSync` 32-byte derived key), and `verifyEditPin()` (constant-time `crypto.timingSafeEqual`).
+- **`server/lib/storage.js`:** Added `deleteImage(imageId)` to both `FirestoreBlobStorage` and `LocalDiskStorage`.
+- **`server/lib/db.js`:** Added `deleteImageBlob`, `updateBlog`, `listBlogImages`, `removeBlogImage`, and `deleteBlog` (cascading cleanup of blog doc, images, comments, and reports) to both `FirestoreRepository` and `MemoryRepository`. Kept `ownerTokenHash` and `editPinHash` out of public comment responses.
+- **`server/app.js`:**
+  - Added `X-Abhilekh-Owner-Token` and `X-Abhilekh-Edit-Pin` to CORS `allowedHeaders`.
+  - Added `verifyOwnership(req, record, targetKey)` checking `ownerToken` first, then `editPin` with per-`(targetKey, ipHash)` brute-force protection (**8 failed attempts / 15 min → `429 PIN_LOCKED`**), and returning `403 LEGACY_UNOWNED` for pre-Option-3 records without hashes.
+  - Exposed boolean `has_edit_pin` (never hashes) on `GET /api/blogs/:slug`.
+  - `POST /api/blogs`: requires `editPin` (4–64 chars), stores `ownerTokenHash` + `editPinHash`, returns raw `ownerToken` once on `201`.
+  - Added `POST /api/blogs/:slug/verify-ownership`, `PATCH /api/blogs/:slug` (multipart edit for title, category, summary, Word-style `contentHtml`, `removedImageIds`, and adding new gallery photos while preserving `slug`/`blogId`), and `DELETE /api/blogs/:slug` (deletes article, images + blobs, comments, and reports).
+  - `POST /api/blogs/:slug/comments`: requires `editPin` (4–64 chars), stores `ownerTokenHash` + `editPinHash`, returns raw `ownerToken` once on `201`.
+  - Replaced `403` stubs on `PATCH /api/comments/:id` and `DELETE /api/comments/:id` with `verifyOwnership`-guarded real edit and delete (soft-delete preserves nested reply threads when replies exist; hard-delete removes leaf comments).
+- **`learning/article.html`:** Added Quill 2.0.3 Snow CSS & JS so **Edit Post** on article pages opens the full Word-style editor.
+- **`js/blog.js`:**
+  - Stored opaque `ownerToken` values only in `localStorage` (`abhilekh_blog_owners`, `abhilekh_comment_owners`); plaintext PINs are never saved in the browser.
+  - Added `setHtml(rawHtml)` to both Quill 2 and native `contenteditable` fallback adapters in `createRichEditor`.
+  - Upgraded `ensureSubmitDialog()` / added `openEditBlogDialog()` to support Create mode (required **Edit / Delete PIN \*** with Show/Hide toggle) and Edit mode (pre-fills title, category, summary, rich HTML, existing gallery photos with Remove buttons, and add more).
+  - Added `openBlogAuthDialog()` and **Edit Post** / **Delete** buttons on article pages (auto-unlock via same-browser token, PIN prompt via `/verify-ownership` on other browsers/devices, delete redirects to `/learning/blogs`).
+  - Upgraded comment and nested sub-comment reply forms with required **Edit/Delete PIN (4+ chars) \*** input, automatic `ownerToken` saving, and **Edit / Delete** actions (auto on same browser, inline PIN prompt on other browsers/devices).
+- **`server/tests/blog-api.test.js`:** Rewrote integration suite to cover all 7 Option 3 test groups.
+
+### Files Modified
+- `server/lib/security.js`, `server/lib/storage.js`, `server/lib/db.js`, `server/app.js`, `learning/article.html`, `js/blog.js`, `server/tests/blog-api.test.js`, `docs/ABHILEKH_CHANGELOG.md`.
+
+### Testing
+- **`npm test` (`node --test server/tests/blog-api.test.js`):** **PASS (`8/8`, `2002.7ms`)** — health/CORS headers & OTP removal, inline image magic-byte validation & XSS sanitizer, blog publish requires PIN & returns `ownerToken` once without leaking hashes, blog edit via same-browser token OR cross-device PIN (including photo removal/addition), comments & nested sub-comments Option 3 edit/delete + soft-delete, PIN brute-force lockout (`429` after 8 wrong attempts), and cascading blog deletion.
+- **`node --check js/blog.js`:** **PASS** (`JS_SYNTAX_OK`).
+- **`learning/article.html` HTML balance check:** **PASS** (`HTML_BALANCE_OK`, Quill 2 CSS & JS present).
+- **Browser QA:** Not yet run for Option 3 UI flows.
+
+### Pending Work
+- **GitHub Push:** Waiting for user permission to commit & push changes to `origin/main` (including Session 15 `.gcloudignore` / docs updates).
+- **Cloud Run Redeploy:** Live `abhilekh-blog-api` (`abhilekh-blog-api-00002-7kr`) does not yet have Option 3 endpoints or `X-Abhilekh-Owner-Token` / `X-Abhilekh-Edit-Pin` CORS headers — redeploy after user approval so GitHub Pages and Cloud Run stay in sync.
+- **Browser QA:** Visually verify Create/Edit/Delete dialogs and inline comment/sub-comment Edit/Delete controls in the browser.
+
+### Development Status
+- Session 16 (Option 3 Edit/Delete Ownership): **Completed locally (awaiting permission to push & redeploy Cloud Run)**
+
+---
+
+## Session 17 — Redeploy Option 3 Blog API & Frontend to Cloud Run (`abhilekh-blog-api-00003-78x`)
+
+### Session Information
+- **Date & Time:** 2026-12-22 07:06 UTC
+- **Development Phase:** Production Deployment (Cloud Run Starter Tier)
+- **Objective:** Redeploy `abhilekh-blog-api` in `arcane-vault-x52jj` (`asia-southeast1`) with Option 3 Edit/Delete ownership (`ownerToken` + `scrypt` Edit/Delete PIN) for both blogs and comments/sub-comments along with updated frontend files.
+
+### Changes Performed
+- Redeployed **`abhilekh-blog-api`** (revision **`abhilekh-blog-api-00003-78x`**, `nodejs22`, `--no-build --run-upload`, `--max=1 --no-cpu-boost`, `--allow-unauthenticated`, `100%` traffic) with Firestore Enterprise (`abhilekh-blog-db`) and `FirestoreBlobStorage`.
+- Service URLs active:
+  - `https://abhilekh-blog-api-926628824213.asia-southeast1.run.app`
+  - `https://abhilekh-blog-api-275bg4f3ja-as.a.run.app`
+
+### Files Modified
+- `docs/ABHILEKH_CHANGELOG.md` — Logged Session 17.
+
+### Testing
+- **Cloud Run Status:** **PASS** — `Ready: True`, `BaseImageValidated: True`, `ConfigurationsReady: True`, `RoutesReady: True` (`latestReadyRevisionName: abhilekh-blog-api-00003-78x`).
+- **Live `GET /api/health`:** **PASS (`200 OK`)** — `{"ok":true,"service":"abhilekh-blog-api","mode":"open-no-password","backend":"firestore","mailMode":"disabled"}`.
+- **Live `OPTIONS /api/blogs/test` CORS Preflight (`https://codewithdkd.github.io`):** **PASS (`204 No Content`)** — `access-control-allow-origin: https://codewithdkd.github.io`, `access-control-allow-credentials: true`, `access-control-allow-methods: GET,POST,PATCH,DELETE,OPTIONS`, `access-control-allow-headers: Content-Type,X-Abhilekh-CSRF,X-Abhilekh-Owner-Token,X-Abhilekh-Edit-Pin`.
+
+### Pending Work
+- **GitHub Push:** Push local commits to `origin/main` (upon user permission) so `https://codewithdkd.github.io/Abhilekh/` serves the matching Option 3 frontend (`editPin` field on create/comment forms) alongside the live `abhilekh-blog-api-00003-78x` backend.
+- **Browser QA:** End-to-end visual verification of Option 3 Create/Edit/Delete flows on the live URL.
+
+### Development Status
+- Session 17 (Cloud Run Option 3 Redeploy): **Completed & Live** (GitHub Pages push pending user permission)
+
+

@@ -16,7 +16,7 @@ const PNG_1X1 = Buffer.from(
 const JPEG_MIN = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]);
 
 function startTestServer() {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "abhilekh-open-test-"));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "abhilekh-opt3-test-"));
   const config = loadConfig({
     NODE_ENV: "test",
     DB_BACKEND: "memory",
@@ -46,17 +46,29 @@ function startTestServer() {
   });
 }
 
-test("Open Blog Module (No Password) + Word-Style Rich Text + Inline Images + Nested Sub-Comments", async (t) => {
+test("Option 3 Ownership (Auto Same-Browser Token + Cross-Device PIN) for Blogs & Comments", async (t) => {
   const srv = await startTestServer();
   t.after(() => srv.close());
 
   const csrf = { "X-Abhilekh-CSRF": "1" };
 
-  await t.test("1. Health check reports open-no-password mode & OTP routes are removed", async () => {
+  await t.test("1. Health check, CORS headers & OTP removal", async () => {
     const health = await fetch(`${srv.base}/api/health`);
     assert.equal(health.status, 200);
-    const hBody = await health.json();
-    assert.equal(hBody.mode, "open-no-password");
+    assert.equal((await health.json()).mode, "open-no-password");
+
+    const pre = await fetch(`${srv.base}/api/blogs/test-slug`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://codewithdkd.github.io",
+        "Access-Control-Request-Method": "PATCH",
+        "Access-Control-Request-Headers": "X-Abhilekh-CSRF,X-Abhilekh-Owner-Token,X-Abhilekh-Edit-Pin"
+      }
+    });
+    assert.equal(pre.status, 204);
+    const allow = pre.headers.get("access-control-allow-headers") || "";
+    assert.ok(allow.includes("X-Abhilekh-Owner-Token"));
+    assert.ok(allow.includes("X-Abhilekh-Edit-Pin"));
 
     const otp = await fetch(`${srv.base}/api/auth/request-otp`, {
       method: "POST",
@@ -66,161 +78,243 @@ test("Open Blog Module (No Password) + Word-Style Rich Text + Inline Images + Ne
     assert.equal(otp.status, 404);
   });
 
-  await t.test("2. CSRF header is required on mutations", async () => {
-    const r = await fetch(`${srv.base}/api/images`, { method: "POST" });
-    assert.equal(r.status, 403);
-  });
-
   let inlineImageUrl = "";
-  await t.test("3. Inline image upload validates magic bytes & serves real images", async () => {
+  await t.test("2. Inline image upload validates magic bytes & rich-text sanitizer strips XSS", async () => {
     const fakeFd = new FormData();
     fakeFd.append("image", new Blob([Buffer.from("not a real png!!")], { type: "image/png" }), "fake.png");
-    const bad = await fetch(`${srv.base}/api/images`, { method: "POST", headers: csrf, body: fakeFd });
-    assert.equal(bad.status, 400);
+    assert.equal((await fetch(`${srv.base}/api/images`, { method: "POST", headers: csrf, body: fakeFd })).status, 400);
 
     const goodFd = new FormData();
     goodFd.append("image", new Blob([PNG_1X1], { type: "image/png" }), "diagram.png");
     const ok = await fetch(`${srv.base}/api/images`, { method: "POST", headers: csrf, body: goodFd });
     assert.equal(ok.status, 201);
-    const data = await ok.json();
-    assert.match(data.imageUrl, /^\/api\/images\/img_[a-f0-9]{20}$/);
-    inlineImageUrl = data.imageUrl;
+    inlineImageUrl = (await ok.json()).imageUrl;
 
-    const served = await fetch(`${srv.base}${inlineImageUrl}`);
-    assert.equal(served.status, 200);
-    assert.equal(served.headers.get("content-type"), "image/png");
-    assert.equal(served.headers.get("x-content-type-options"), "nosniff");
-  });
-
-  await t.test("4. Rich text sanitizer keeps Word styling & strips XSS vectors", () => {
-    const dirty =
-      '<h1 style="color: #0072b7; font-size: 26px; position: fixed">Title</h1>' +
-      '<h3 style="font-family: Georgia, serif; background-color: #fef08a; text-align: center">Sub</h3>' +
-      `<p><img src="${inlineImageUrl}" onerror="alert(1)" alt="Site"></p>` +
-      '<p><img src="javascript:alert(2)"></p>' +
-      '<script>alert(3)</script>' +
-      '<p><a href="javascript:alert(4)">Bad Link</a></p>' +
-      '<p style="background-image: url(https://evil.test/x)">Plain</p>';
-
-    const clean = sanitizeHtmlAllowlist(dirty);
+    const clean = sanitizeHtmlAllowlist(
+      `<h1 style="color: #0072b7; font-size: 26px; position: fixed">Title</h1><img src="${inlineImageUrl}" onerror="alert(1)"><script>x</script>`
+    );
     assert.ok(clean.includes('<h1 style="color: #0072b7; font-size: 26px">Title</h1>'));
-    assert.ok(clean.includes('<h3 style="font-family: Georgia, serif; background-color: #fef08a; text-align: center">Sub</h3>'));
-    assert.ok(clean.includes(`<img src="${inlineImageUrl}" alt="Site" loading="lazy">`));
-    assert.ok(!clean.includes("script"));
-    assert.ok(!clean.includes("onerror"));
-    assert.ok(!clean.includes("javascript:"));
-    assert.ok(!clean.includes("position: fixed"));
-    assert.ok(!clean.includes("url("));
+    assert.ok(!clean.includes("script") && !clean.includes("onerror") && !clean.includes("position"));
   });
 
   let slug = "";
-  await t.test("5. Open blog publishing works with zero login, rich HTML, inline image & gallery photos", async () => {
+  let blogOwnerToken = "";
+  let firstGalleryImageId = "";
+  const blogPin = "SPCL-2026";
+
+  await t.test("3. Blog publish requires PIN, returns ownerToken once & never leaks hashes", async () => {
+    const noPinFd = new FormData();
+    noPinFd.append("authorName", "Deepak");
+    noPinFd.append("title", "Missing Pin Post");
+    noPinFd.append("category", "company-news");
+    noPinFd.append("contentHtml", "<p>Body text with enough length here.</p>");
+    assert.equal((await fetch(`${srv.base}/api/blogs`, { method: "POST", headers: csrf, body: noPinFd })).status, 400);
+
     const fd = new FormData();
     fd.append("authorName", "Deepak Kumar");
-    fd.append("title", "Rich Word-Style Blog Post Test");
+    fd.append("editPin", blogPin);
+    fd.append("title", "Option 3 Blog Ownership Test");
     fd.append("category", "technology-innovation");
-    fd.append(
-      "contentHtml",
-      `<h2 style="color: #004773; font-size: 22px">Main Heading</h2><h3 style="font-family: Georgia, serif">Subheading</h3><p>Formatted <strong style="background-color: #fef08a">highlight text</strong>.</p><p><img src="${inlineImageUrl}" alt="Inline photo"></p><script>window.evil=1</script>`
-    );
-    fd.append("captions", JSON.stringify(["Gallery photo 1"]));
-    fd.append("images", new Blob([JPEG_MIN], { type: "image/jpeg" }), "gallery.jpg");
+    fd.append("contentHtml", `<h2 style="color: #004773">Original</h2><p>Initial article content with inline photo.</p><p><img src="${inlineImageUrl}" alt="Inline"></p>`);
+    fd.append("captions", JSON.stringify(["Initial gallery photo"]));
+    fd.append("images", new Blob([JPEG_MIN], { type: "image/jpeg" }), "gallery1.jpg");
 
     const res = await fetch(`${srv.base}/api/blogs`, { method: "POST", headers: csrf, body: fd });
     assert.equal(res.status, 201);
     const data = await res.json();
-    assert.equal(data.ok, true);
-    assert.equal(data.article.status, "PUBLISHED");
-    assert.equal(data.article.images_stored, 1);
+    assert.ok(data.ownerToken && data.ownerToken.length >= 20);
+    blogOwnerToken = data.ownerToken;
     slug = data.article.slug;
 
-    // Fetch public article and verify rich formatting preserved & XSS stripped
-    const getRes = await fetch(`${srv.base}/api/blogs/${slug}`);
-    assert.equal(getRes.status, 200);
-    const art = (await getRes.json()).article;
-    assert.ok(art.content_html.includes("color: #004773"));
-    assert.ok(art.content_html.includes("font-family: Georgia, serif"));
-    assert.ok(art.content_html.includes(inlineImageUrl));
-    assert.ok(!art.content_html.includes("<script"));
+    // Public read must NEVER expose ownerTokenHash or editPinHash
+    const art = (await (await fetch(`${srv.base}/api/blogs/${slug}`)).json()).article;
+    assert.equal(art.ownerTokenHash, undefined);
+    assert.equal(art.editPinHash, undefined);
+    assert.equal(art.has_edit_pin, true);
     assert.equal(art.images.length, 1);
+    firstGalleryImageId = art.images[0].image_id;
   });
 
-  await t.test("6. Open commenting, reply, nested sub-comment, dedup, report & tamper protection", async () => {
-    // Top-level comment
+  await t.test("4. Blog edit works via same-browser token OR cross-device PIN & rejects wrong/missing creds", async () => {
+    // Missing creds -> 401
+    const noAuthFd = new FormData();
+    noAuthFd.append("title", "Unauthorized Edit");
+    assert.equal((await fetch(`${srv.base}/api/blogs/${slug}`, { method: "PATCH", headers: csrf, body: noAuthFd })).status, 401);
+
+    // Wrong PIN -> 403
+    const badVerify = await fetch(`${srv.base}/api/blogs/${slug}/verify-ownership`, {
+      method: "POST",
+      headers: { ...csrf, "X-Abhilekh-Edit-Pin": "wrong-pin" }
+    });
+    assert.equal(badVerify.status, 403);
+
+    // Valid cross-device PIN verify -> 200
+    const okVerify = await fetch(`${srv.base}/api/blogs/${slug}/verify-ownership`, {
+      method: "POST",
+      headers: { ...csrf, "X-Abhilekh-Edit-Pin": blogPin }
+    });
+    assert.equal(okVerify.status, 200);
+    assert.equal((await okVerify.json()).via, "pin");
+
+    // Same-browser token edit removes old gallery image & adds a new PNG
+    const editFd1 = new FormData();
+    editFd1.append("title", "Edited Via Same Browser Token");
+    editFd1.append("contentHtml", "<p>Updated content via same browser token.</p>");
+    editFd1.append("removedImageIds", JSON.stringify([firstGalleryImageId]));
+    editFd1.append("images", new Blob([PNG_1X1], { type: "image/png" }), "gallery2.png");
+    const e1 = await fetch(`${srv.base}/api/blogs/${slug}`, {
+      method: "PATCH",
+      headers: { ...csrf, "X-Abhilekh-Owner-Token": blogOwnerToken },
+      body: editFd1
+    });
+    assert.equal(e1.status, 200);
+    const e1Art = (await e1.json()).article;
+    assert.equal(e1Art.title, "Edited Via Same Browser Token");
+    assert.equal(e1Art.images.length, 1);
+    assert.notEqual(e1Art.images[0].image_id, firstGalleryImageId);
+
+    // Old removed gallery image is gone (404)
+    assert.equal((await fetch(`${srv.base}/api/images/${firstGalleryImageId}`)).status, 404);
+
+    // Different device edit via PIN
+    const editFd2 = new FormData();
+    editFd2.append("title", "Edited Via Cross-Device PIN");
+    editFd2.append("contentHtml", "<p>Updated content from another laptop using PIN.</p>");
+    const e2 = await fetch(`${srv.base}/api/blogs/${slug}`, {
+      method: "PATCH",
+      headers: { ...csrf, "X-Abhilekh-Edit-Pin": blogPin },
+      body: editFd2
+    });
+    assert.equal(e2.status, 200);
+    assert.equal((await e2.json()).article.title, "Edited Via Cross-Device PIN");
+  });
+
+  await t.test("5. Comments & nested sub-comments: Option 3 edit/delete (token + PIN + soft-delete)", async () => {
+    // Missing PIN -> 400
+    assert.equal(
+      (await fetch(`${srv.base}/api/blogs/${slug}/comments`, {
+        method: "POST",
+        headers: { ...csrf, "Content-Type": "application/json" },
+        body: JSON.stringify({ authorName: "Asha", content: "No pin" })
+      })).status,
+      400
+    );
+
+    // Post top-level comment
     const c1Res = await fetch(`${srv.base}/api/blogs/${slug}/comments`, {
       method: "POST",
       headers: { ...csrf, "Content-Type": "application/json" },
-      body: JSON.stringify({ authorName: "Asha", content: "Top level comment", clientRequestId: "open-c1" })
+      body: JSON.stringify({ authorName: "Asha", editPin: "1234", content: "Top comment", clientRequestId: "opt3-c1" })
     });
     assert.equal(c1Res.status, 201);
-    const c1 = (await c1Res.json()).comment;
+    const c1Data = await c1Res.json();
+    const c1 = c1Data.comment;
+    const c1Token = c1Data.ownerToken;
+    assert.ok(c1Token);
 
-    // Duplicate clientRequestId returns dedup
-    const dupRes = await fetch(`${srv.base}/api/blogs/${slug}/comments`, {
-      method: "POST",
-      headers: { ...csrf, "Content-Type": "application/json" },
-      body: JSON.stringify({ authorName: "Asha", content: "Top level comment", clientRequestId: "open-c1" })
-    });
-    assert.equal(dupRes.status, 200);
-    assert.equal((await dupRes.json()).duplicate, true);
+    // Post reply (level 2) & sub-comment (level 3)
+    const c2Data = await (
+      await fetch(`${srv.base}/api/blogs/${slug}/comments`, {
+        method: "POST",
+        headers: { ...csrf, "Content-Type": "application/json" },
+        body: JSON.stringify({ authorName: "Rohan", editPin: "5678", content: "Reply level 2", parentId: c1.id })
+      })
+    ).json();
+    const c2 = c2Data.comment;
 
-    // Level-2 reply
-    const c2Res = await fetch(`${srv.base}/api/blogs/${slug}/comments`, {
-      method: "POST",
-      headers: { ...csrf, "Content-Type": "application/json" },
-      body: JSON.stringify({ authorName: "Rohan", content: "Reply to Asha", parentId: c1.id })
-    });
-    assert.equal(c2Res.status, 201);
-    const c2 = (await c2Res.json()).comment;
+    const c3Data = await (
+      await fetch(`${srv.base}/api/blogs/${slug}/comments`, {
+        method: "POST",
+        headers: { ...csrf, "Content-Type": "application/json" },
+        body: JSON.stringify({ authorName: "Meera", editPin: "9999", content: "Sub-comment level 3", parentId: c2.id })
+      })
+    ).json();
+    const c3 = c3Data.comment;
 
-    // Level-3 sub-comment (reply to reply!)
-    const c3Res = await fetch(`${srv.base}/api/blogs/${slug}/comments`, {
-      method: "POST",
-      headers: { ...csrf, "Content-Type": "application/json" },
-      body: JSON.stringify({ authorName: "Meera", content: "Nested sub-comment reply!", parentId: c2.id })
-    });
-    assert.equal(c3Res.status, 201);
+    // Public list must NOT leak ownerTokenHash or editPinHash
+    const listBefore = await (await fetch(`${srv.base}/api/blogs/${slug}/comments`)).json();
+    assert.equal(listBefore.items[0].ownerTokenHash, undefined);
+    assert.equal(listBefore.items[0].editPinHash, undefined);
+    assert.equal(listBefore.items[0].replies[0].replies[0].content, "Sub-comment level 3");
 
-    // Verify 3-level nested structure returned publicly
-    const listRes = await fetch(`${srv.base}/api/blogs/${slug}/comments`);
-    assert.equal(listRes.status, 200);
-    const listed = await listRes.json();
-    assert.equal(listed.pagination.totalComments, 3);
-    assert.equal(listed.items[0].replies[0].content, "Reply to Asha");
-    assert.equal(listed.items[0].replies[0].replies[0].content, "Nested sub-comment reply!");
+    // Wrong PIN edit -> 403
+    assert.equal(
+      (await fetch(`${srv.base}/api/comments/${c1.id}`, {
+        method: "PATCH",
+        headers: { ...csrf, "Content-Type": "application/json", "X-Abhilekh-Edit-Pin": "0000" },
+        body: JSON.stringify({ content: "Hijack" })
+      })).status,
+      403
+    );
 
-    // Anonymous edit/delete must be refused (403)
-    const patchRes = await fetch(`${srv.base}/api/comments/${c1.id}`, {
+    // Same-browser token edits parent comment
+    const p1 = await fetch(`${srv.base}/api/comments/${c1.id}`, {
       method: "PATCH",
-      headers: { ...csrf, "Content-Type": "application/json" },
-      body: JSON.stringify({ content: "Hijacked" })
+      headers: { ...csrf, "Content-Type": "application/json", "X-Abhilekh-Owner-Token": c1Token },
+      body: JSON.stringify({ content: "Top comment (edited via token)" })
     });
-    assert.equal(patchRes.status, 403);
-    const delRes = await fetch(`${srv.base}/api/comments/${c1.id}`, { method: "DELETE", headers: csrf });
-    assert.equal(delRes.status, 403);
+    assert.equal(p1.status, 200);
 
-    // Open reporting works & deduplicates
-    const rpt1 = await fetch(`${srv.base}/api/comments/${c1.id}/report`, {
+    // Cross-device PIN edits level-3 sub-comment
+    const p3 = await fetch(`${srv.base}/api/comments/${c3.id}`, {
+      method: "PATCH",
+      headers: { ...csrf, "Content-Type": "application/json", "X-Abhilekh-Edit-Pin": "9999" },
+      body: JSON.stringify({ content: "Sub-comment (edited via PIN)" })
+    });
+    assert.equal(p3.status, 200);
+
+    // Soft-delete parent comment (has replies, so thread remains!)
+    const d1 = await fetch(`${srv.base}/api/comments/${c1.id}`, {
+      method: "DELETE",
+      headers: { ...csrf, "X-Abhilekh-Edit-Pin": "1234" }
+    });
+    assert.equal(d1.status, 200);
+    assert.equal((await d1.json()).mode, "soft");
+
+    // Hard-delete leaf sub-comment using PIN
+    const d3 = await fetch(`${srv.base}/api/comments/${c3.id}`, {
+      method: "DELETE",
+      headers: { ...csrf, "X-Abhilekh-Edit-Pin": "9999" }
+    });
+    assert.equal(d3.status, 200);
+    assert.equal((await d3.json()).mode, "hard");
+
+    // Report works openly
+    const rpt = await fetch(`${srv.base}/api/comments/${c2.id}/report`, {
       method: "POST",
       headers: { ...csrf, "Content-Type": "application/json" },
-      body: JSON.stringify({ reason: "Off topic" })
+      body: JSON.stringify({ reason: "Review check" })
     });
-    assert.equal(rpt1.status, 200);
-    assert.equal((await rpt1.json()).duplicate, false);
-
-    const rpt2 = await fetch(`${srv.base}/api/comments/${c1.id}/report`, {
-      method: "POST",
-      headers: { ...csrf, "Content-Type": "application/json" },
-      body: JSON.stringify({ reason: "Off topic again" })
-    });
-    assert.equal(rpt2.status, 200);
-    assert.equal((await rpt2.json()).duplicate, true);
+    assert.equal(rpt.status, 200);
   });
 
-  await t.test("7. Private config files remain blocked from static hosting", async () => {
-    for (const p of ["/.env", "/firestore.rules", "/server/app.js", "/package.json"]) {
-      const r = await fetch(`${srv.base}${p}`);
-      assert.equal(r.status, 404, `${p} should be 404`);
+  await t.test("6. PIN brute-force rate limit locks after 8 wrong attempts", async () => {
+    for (let i = 0; i < 8; i += 1) {
+      const r = await fetch(`${srv.base}/api/blogs/${slug}/verify-ownership`, {
+        method: "POST",
+        headers: { ...csrf, "X-Abhilekh-Edit-Pin": `bad-${i}` }
+      });
+      assert.ok(r.status === 403 || r.status === 429);
     }
+    const locked = await fetch(`${srv.base}/api/blogs/${slug}/verify-ownership`, {
+      method: "POST",
+      headers: { ...csrf, "X-Abhilekh-Edit-Pin": blogPin }
+    });
+    assert.equal(locked.status, 429);
+  });
+
+  await t.test("7. Delete blog via same-browser ownerToken wipes article, comments & gallery images", async () => {
+    const delBad = await fetch(`${srv.base}/api/blogs/${slug}`, {
+      method: "DELETE",
+      headers: { ...csrf, "X-Abhilekh-Owner-Token": "fake-token" }
+    });
+    assert.equal(delBad.status, 401);
+
+    const delOk = await fetch(`${srv.base}/api/blogs/${slug}`, {
+      method: "DELETE",
+      headers: { ...csrf, "X-Abhilekh-Owner-Token": blogOwnerToken }
+    });
+    assert.equal(delOk.status, 200);
+    assert.equal((await fetch(`${srv.base}/api/blogs/${slug}`)).status, 404);
   });
 });

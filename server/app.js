@@ -42,6 +42,7 @@ function formatBlogPublic(b) {
     category: b.category,
     category_slug: b.categorySlug,
     tags: Array.isArray(b.tags) ? b.tags : [],
+    view_count: Number(b.viewCount || 0),
     excerpt: b.excerpt,
     author_name: b.authorName,
     cover_image_url: b.coverImageUrl || null,
@@ -223,6 +224,7 @@ function createApp(options = {}) {
         category: req.query.category,
         tag: req.query.tag,
         search: req.query.search,
+        sort: req.query.sort,
         page: req.query.page,
         limit: req.query.limit
       });
@@ -246,9 +248,15 @@ function createApp(options = {}) {
       const blog = await db.getBlogBySlug(slug);
       if (!blog) return res.status(404).json({ error: "Article not found." });
 
+      let nextViews = Number(blog.viewCount || 0);
+      if (req.query.noView !== "1") {
+        nextViews += 1;
+        await db.incrementBlogView(blog.blogId).catch(() => {});
+      }
+
       return res.json({
         article: {
-          ...formatBlogPublic(blog),
+          ...formatBlogPublic({ ...blog, viewCount: nextViews }),
           has_edit_pin: Boolean(blog.editPinHash || blog.ownerTokenHash),
           content_html: sanitizeHtmlAllowlist(blog.contentHtml),
           content: blog.content,
@@ -519,6 +527,7 @@ function createApp(options = {}) {
           category: matchedCat.name,
           categorySlug: matchedCat.slug,
           tags,
+          viewCount: 0,
           excerpt: makeExcerpt(excerptSource, 240),
           content: plainContent,
           contentHtml: safeHtml,

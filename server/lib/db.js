@@ -21,10 +21,17 @@ function docKeyForEmail(email) {
 /**
  * Shared pure filter/pagination helpers so Firestore & Memory backends behave identically.
  */
-function filterAndPaginateBlogs(allBlogs, { category = "all", tag = "", search = "", page = 1, limit = 8 } = {}) {
+function filterAndPaginateBlogs(allBlogs, { category = "all", tag = "", search = "", sort = "latest", page = 1, limit = 8 } = {}) {
+  const sortMode = String(sort || "latest").trim().toLowerCase();
   const published = allBlogs
     .filter((b) => b.status === "PUBLISHED")
-    .sort((a, b) => String(b.publishedAt || "").localeCompare(String(a.publishedAt || "")));
+    .sort((a, b) => {
+      if (sortMode === "popular" || sortMode === "views") {
+        const diff = (Number(b.viewCount) || 0) - (Number(a.viewCount) || 0);
+        if (diff !== 0) return diff;
+      }
+      return String(b.publishedAt || "").localeCompare(String(a.publishedAt || ""));
+    });
 
   const catSlug = String(category || "all").trim().toLowerCase();
   const tagFilter = String(tag || "").trim().toLowerCase();
@@ -343,6 +350,12 @@ class FirestoreRepository {
     await this.col.blogs.doc(blogId).update(next);
     const snap = await this.col.blogs.doc(blogId).get();
     return snap.exists ? snap.data() : null;
+  }
+
+  async incrementBlogView(blogId) {
+    await this.col.blogs.doc(blogId).update({
+      viewCount: FieldValue.increment(1)
+    });
   }
 
   async listBlogImages(blogId) {
@@ -667,6 +680,12 @@ class MemoryRepository {
     const next = { ...prev, ...patch, updatedAt: new Date().toISOString() };
     this.blogs.set(blogId, next);
     return next;
+  }
+
+  async incrementBlogView(blogId) {
+    const prev = this.blogs.get(blogId);
+    if (!prev) return;
+    this.blogs.set(blogId, { ...prev, viewCount: (Number(prev.viewCount) || 0) + 1 });
   }
 
   async listBlogImages(blogId) {

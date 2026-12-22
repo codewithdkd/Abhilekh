@@ -94,136 +94,72 @@
                     <nav class="learning-subnav flex-shrink-0" aria-label="Learning sections">
                         <a href="/learning" aria-current="page">Overview</a>
                         <a href="/learning/blogs">Blogs &amp; Updates</a>
-                        <a href="#resources">Learning Resources</a>
                     </nav>
                 </div>
             </div>
         </section>
 
-        <!-- Full-Width Open Writing & Discussions Banner -->
-        <section class="submit-callout submit-callout--full" aria-label="Open Writing and Discussions">
+        <!-- Full-Width Translucent Open Writing & Discussions Strip -->
+        <section class="submit-callout submit-callout--full submit-callout--glass" aria-label="Open Writing and Discussions">
             <div class="container">
                 <div class="row g-3 align-items-center">
                     <div class="col-lg-8">
-                        <span class="status-pill status-pill--live mb-2">Open Writing &amp; Discussions</span>
-                        <h2 class="h4 mb-1">Share Your Project Story &amp; Engineering Insights</h2>
-                        <p class="mb-0 small">
+                        <span class="callout-pill mb-2"><span class="callout-pill-dot" aria-hidden="true"></span>Open Writing &amp; Discussions</span>
+                        <h2 class="h4 mb-1 callout-title">Share Your Project Story &amp; Engineering Insights</h2>
+                        <p class="mb-0 callout-copy">
                             Publish project stories, engineering insights and photographs. Explore articles and join discussions with colleagues.
                         </p>
                     </div>
                     <div class="col-lg-4 d-flex flex-wrap gap-2 justify-content-lg-end">
-                        <button type="button" class="btn btn-light" data-open-blog-submit><i class="fas fa-pen-nib" aria-hidden="true"></i> Write a Blog</button>
-                        <a href="/learning/blogs" class="btn btn-outline-light">View All Blogs</a>
+                        <button type="button" class="btn btn-primary" data-open-blog-submit><i class="fas fa-pen-nib" aria-hidden="true"></i> Write a Blog</button>
+                        <a href="/learning/blogs" class="btn btn-outline-primary">View All Blogs</a>
                     </div>
                 </div>
             </div>
         </section>
 
-        <!-- New Feature: Blogs & Updates -->
-        <section class="section-block learning-blogs-section">
+        <!-- Main Hub: Blogs & Updates (Top 5 Carousel + All Blogs 4-per-row) -->
+        <section class="section-block learning-blogs-section" data-blog-listing data-hide-featured="true">
             <div class="container">
-                <div class="mb-3">
-                    <span class="section-eyebrow mb-1"><i class="fas fa-newspaper" aria-hidden="true"></i> New Publishing Module</span>
-                    <h2 class="section-title mb-0">Blogs &amp; Updates</h2>
+                <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+                    <div>
+                        <span class="section-eyebrow mb-1"><i class="fas fa-newspaper" aria-hidden="true"></i> Knowledge Hub</span>
+                        <h2 class="section-title mb-0">Blogs &amp; Updates</h2>
+                    </div>
                 </div>
 
-                <div data-blog-learning-preview>
-                    <div class="dir-state bg-white border rounded-3">
+                <!-- Top 5 Most Viewed Blogs — Horizontal Auto-Sliding Carousel -->
+                <div class="mb-4" data-blog-top-carousel>
+                    <div class="dir-state bg-white border rounded-3 py-4">
                         <div class="spinner-border text-primary spinner-border-sm mb-2" role="status"><span class="visually-hidden">Loading...</span></div>
-                        <p class="small text-muted mb-0">Loading latest published blogs...</p>
+                        <p class="small text-muted mb-0">Loading top viewed blogs...</p>
                     </div>
                 </div>
-            </div>
-        </section>
 
-        <!-- Preserved Existing Learning Resources -->
-        <section id="resources" class="section-block section-block--surface learning-resources-section">
-            <div class="container">
-                <div class="text-center mx-auto mb-5" style="max-width: 720px;">
-                    <span class="section-eyebrow"><i class="fas fa-lightbulb" aria-hidden="true"></i> Existing Resources</span>
-                    <h2 class="section-title">Learnings From the Projects</h2>
-                    <p class="section-lead mx-auto mb-0">
-                        In this section, you'll find key insights and lessons from various projects, highlighting challenges, solutions, and best practices. These posts offer practical knowledge to improve future project outcomes and foster team growth.
-                    </p>
+                <!-- All Blogs Filter Toolbar + 4-Per-Row Grid -->
+                <div class="blog-toolbar mb-3">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-md-7 col-lg-5">
+                            <label for="blogSearchInput" class="visually-hidden">Search blogs and updates</label>
+                            <div class="dir-search-wrap">
+                                <i class="fas fa-search" aria-hidden="true"></i>
+                                <input type="search" id="blogSearchInput" class="form-control dir-control" placeholder="Search by title, keyword, author, category, or tag..." autocomplete="off">
+                            </div>
+                        </div>
+                        <div class="col-md-5 col-lg-7 d-flex flex-wrap align-items-center justify-content-md-end gap-2">
+                            <span id="blogActiveTag" class="d-none"></span>
+                            <span class="small fw-semibold text-muted" id="blogResultCount" aria-live="polite">Loading articles...</span>
+                        </div>
+                    </div>
+                    <div id="blogCategories" class="blog-category-bar" role="group" aria-label="Filter blogs by category"></div>
                 </div>
 
-                <div class="row g-4">
-                    <div class="col-md-6 col-xl-3">
-                        <article class="learning-card w-100">
-                            <div class="learning-card-media">
-                                <img src="img/service-1.jpg" loading="lazy" alt="Project case study preview 1">
-                            </div>
-                            <div class="learning-card-body">
-                                <span class="status-pill status-pill--info align-self-start mb-2">Case Study Slot</span>
-                                <h3 class="h5 mb-2">Project Name</h3>
-                                <p class="small text-body mb-3">The blog section is a valuable resource for visitors. It provides a steady stream of informative content, including expert advice, industry news, and exclusive tips.</p>
-                                <div class="learning-author">
-                                    <img src="img/person2.png" loading="lazy" alt="Author avatar">
-                                    <div>
-                                        <div class="fw-semibold text-dark small">Author</div>
-                                        <div class="text-muted" style="font-size: 0.78rem;">November 29, 2024</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </article>
-                    </div>
-                    <div class="col-md-6 col-xl-3">
-                        <article class="learning-card w-100">
-                            <div class="learning-card-media">
-                                <img src="img/service-2.jpg" loading="lazy" alt="Project case study preview 2">
-                            </div>
-                            <div class="learning-card-body">
-                                <span class="status-pill status-pill--info align-self-start mb-2">Case Study Slot</span>
-                                <h3 class="h5 mb-2">Project Name</h3>
-                                <p class="small text-body mb-3">The blog section is a valuable resource for visitors. It provides a steady stream of informative content, including expert advice, industry news, and exclusive tips.</p>
-                                <div class="learning-author">
-                                    <img src="img/person2.png" loading="lazy" alt="Author avatar">
-                                    <div>
-                                        <div class="fw-semibold text-dark small">Author</div>
-                                        <div class="text-muted" style="font-size: 0.78rem;">November 29, 2024</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </article>
-                    </div>
-                    <div class="col-md-6 col-xl-3">
-                        <article class="learning-card w-100">
-                            <div class="learning-card-media">
-                                <img src="img/service-3.jpg" loading="lazy" alt="Project case study preview 3">
-                            </div>
-                            <div class="learning-card-body">
-                                <span class="status-pill status-pill--info align-self-start mb-2">Case Study Slot</span>
-                                <h3 class="h5 mb-2">Project Name</h3>
-                                <p class="small text-body mb-3">The blog section is a valuable resource for visitors. It provides a steady stream of informative content, including expert advice, industry news, and exclusive tips.</p>
-                                <div class="learning-author">
-                                    <img src="img/person2.png" loading="lazy" alt="Author avatar">
-                                    <div>
-                                        <div class="fw-semibold text-dark small">Author</div>
-                                        <div class="text-muted" style="font-size: 0.78rem;">November 29, 2024</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </article>
-                    </div>
-                    <div class="col-md-6 col-xl-3">
-                        <article class="learning-card w-100">
-                            <div class="learning-card-media">
-                                <img src="img/service-4.jpg" loading="lazy" alt="Project case study preview 4">
-                            </div>
-                            <div class="learning-card-body">
-                                <span class="status-pill status-pill--info align-self-start mb-2">Case Study Slot</span>
-                                <h3 class="h5 mb-2">Project Name</h3>
-                                <p class="small text-body mb-3">The blog section is a valuable resource for visitors. It provides a steady stream of informative content, including expert advice, industry news, and exclusive tips.</p>
-                                <div class="learning-author">
-                                    <img src="img/person2.png" loading="lazy" alt="Author avatar">
-                                    <div>
-                                        <div class="fw-semibold text-dark small">Author</div>
-                                        <div class="text-muted" style="font-size: 0.78rem;">November 29, 2024</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </article>
-                    </div>
+                <div id="blogGrid" class="row g-3" aria-live="polite"></div>
+
+                <div class="text-center mt-4">
+                    <button type="button" id="blogLoadMore" class="btn btn-outline-primary d-none">
+                        <i class="fas fa-plus" aria-hidden="true"></i> Load More Articles
+                    </button>
                 </div>
             </div>
         </section>

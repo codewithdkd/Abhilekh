@@ -91,8 +91,55 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
-.submit-callout h3,
-.submit-callout h2 {
+.submit-callout--glass {
+  background:
+    radial-gradient(circle at 86% 45%, rgba(0, 114, 183, 0.1) 0%, transparent 52%),
+    radial-gradient(circle at 10% 10%, rgba(14, 165, 233, 0.08) 0%, transparent 45%),
+    rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #334155;
+  border-bottom: 1px solid rgba(0, 114, 183, 0.16);
+  box-shadow: 0 6px 20px rgba(15, 36, 48, 0.04);
+  padding-block: clamp(0.95rem, 1.9vw, 1.25rem);
+}
+
+.submit-callout--glass .callout-title {
+  color: var(--ak-navy);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.submit-callout--glass .callout-copy {
+  color: #475569;
+  font-size: 0.92rem;
+  max-width: 680px;
+}
+
+.callout-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.22rem 0.7rem;
+  border-radius: var(--ak-radius-pill);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: rgba(0, 114, 183, 0.08);
+  color: var(--ak-primary-dark);
+  border: 1px solid rgba(0, 114, 183, 0.18);
+}
+
+.callout-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+}
+
+.submit-callout:not(.submit-callout--glass) h3,
+.submit-callout:not(.submit-callout--glass) h2 {
   color: #ffffff;
 }
 
@@ -112,6 +159,223 @@
 .comment-composer .form-control::placeholder,
 .comment-inline-form .form-control::placeholder {
   color: #64748b;
+}
+
+/* Top 5 Most Viewed Blogs — Horizontal Auto-Sliding Carousel */
+.top-carousel-wrap {
+  position: relative;
+}
+
+.top-carousel {
+  position: relative;
+  border-radius: var(--ak-radius-xl);
+  border: 1px solid var(--ak-border);
+  background: var(--ak-surface);
+  box-shadow: var(--ak-shadow-sm);
+  overflow: hidden;
+}
+
+.top-carousel-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: manipulation;
+}
+
+.top-carousel-track::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .top-carousel-track {
+    scroll-behavior: smooth;
+  }
+}
+
+.top-carousel-slide {
+  flex: 0 0 100%;
+  scroll-snap-align: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  min-height: 280px;
+}
+
+.top-carousel-media {
+  position: relative;
+  min-height: 280px;
+  max-height: 330px;
+  background: linear-gradient(135deg, var(--ak-primary-soft), #dbeafe);
+  overflow: hidden;
+}
+
+.top-carousel-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.top-carousel-body {
+  padding: clamp(1.25rem, 2.5vw, 2rem) clamp(3.6rem, 4.8vw, 4.25rem) clamp(1.25rem, 2.5vw, 2rem) clamp(1.35rem, 2.6vw, 2rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.top-rank-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.65rem;
+  border-radius: var(--ak-radius-pill);
+  background: var(--ak-navy);
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.top-views-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ak-text-muted);
+}
+
+.top-carousel-title {
+  font-size: clamp(1.2rem, 2vw, 1.6rem);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ak-text);
+  margin-bottom: 0.55rem;
+}
+
+.top-carousel-title a { color: inherit; }
+.top-carousel-title a:hover { color: var(--ak-primary); }
+
+.top-carousel-excerpt {
+  font-size: 0.88rem;
+  color: var(--ak-text-body);
+  line-height: 1.5;
+  margin-bottom: 0.85rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.top-carousel-controls {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.top-carousel-btn {
+  pointer-events: auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(15, 36, 48, 0.16);
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ak-navy);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--ak-shadow-sm);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color var(--ak-t-fast) var(--ak-ease), color var(--ak-t-fast) var(--ak-ease), transform var(--ak-t-fast) var(--ak-ease);
+}
+
+.top-carousel-btn:hover {
+  background: var(--ak-primary);
+  border-color: var(--ak-primary);
+  color: #ffffff;
+}
+
+.top-carousel-btn:focus-visible {
+  outline: 2px solid var(--ak-primary);
+  outline-offset: 2px;
+}
+
+.top-carousel-markers {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  margin-top: 0.65rem;
+}
+
+.top-carousel-marker {
+  width: 24px;
+  height: 24px;
+  padding: 7px 6px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.top-carousel-marker::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(15, 36, 48, 0.28);
+  transition: width 220ms var(--ak-ease), background-color 220ms var(--ak-ease);
+}
+
+.top-carousel-marker[aria-current="true"] {
+  width: 34px;
+}
+
+.top-carousel-marker[aria-current="true"]::before {
+  width: 22px;
+  background: var(--ak-primary);
+}
+
+.top-carousel-marker:focus-visible {
+  outline: 2px solid var(--ak-primary);
+  outline-offset: 1px;
+  border-radius: 999px;
+}
+
+@media (max-width: 991.98px) {
+  .top-carousel-slide {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+  .top-carousel-media {
+    min-height: 0;
+    max-height: none;
+    aspect-ratio: 16 / 9;
+  }
+  .top-carousel-body {
+    padding: 1.15rem 1.25rem;
+  }
+  /* Keep Prev/Next buttons centered inside the 16:9 image area so they never overlap text below */
+  .top-carousel-controls {
+    top: 0;
+    bottom: auto;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    inset-inline: 0.6rem;
+  }
+  .top-carousel-btn {
+    width: 34px;
+    height: 34px;
+  }
 }
 
 /* Featured Editorial Article Card */

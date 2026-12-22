@@ -358,4 +358,30 @@ test("Option 3 Ownership (Auto Same-Browser Token + Cross-Device PIN) for Blogs 
     assert.equal(bySearch.items.length, 1);
     assert.equal(bySearch.items[0].blog_id, pubData.article.blog_id);
   });
+
+  await t.test("9. View counting increments on article read & sort=popular ranks Top Viewed first", async () => {
+    const fd = new FormData();
+    fd.append("authorName", "Deepak");
+    fd.append("editPin", "4321");
+    fd.append("title", "Most Viewed Engineering Article");
+    fd.append("category", "company-news");
+    fd.append("contentHtml", "<p>This article will be opened multiple times to test top views.</p>");
+    const pubData = await (await fetch(`${srv.base}/api/blogs`, { method: "POST", headers: csrf, body: fd })).json();
+    const popSlug = pubData.article.slug;
+
+    // 3 reads increment view_count to 3
+    await fetch(`${srv.base}/api/blogs/${popSlug}`);
+    await fetch(`${srv.base}/api/blogs/${popSlug}`);
+    const third = await (await fetch(`${srv.base}/api/blogs/${popSlug}`)).json();
+    assert.equal(third.article.view_count, 3);
+
+    // noView=1 must NOT increment
+    const nv = await (await fetch(`${srv.base}/api/blogs/${popSlug}?noView=1`)).json();
+    assert.equal(nv.article.view_count, 3);
+
+    // sort=popular returns most-viewed article first
+    const popular = await (await fetch(`${srv.base}/api/blogs?sort=popular&limit=5`)).json();
+    assert.equal(popular.items[0].slug, popSlug);
+    assert.equal(popular.items[0].view_count, 3);
+  });
 });

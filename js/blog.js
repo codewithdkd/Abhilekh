@@ -1853,7 +1853,210 @@
   // =========================================================================
   // Full Blog Listing Page (/learning/blogs)
   // =========================================================================
-  function initBlogListing() {
+  // Top 5 Most Viewed Blogs — Accessible Horizontal Auto-Sliding Carousel
+  // =========================================================================
+  async function initTopCarousel(rootEl) {
+    try {
+      const data = await apiGet("/api/blogs?sort=popular&limit=5&page=1");
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (!items.length) {
+        rootEl.replaceChildren();
+        return;
+      }
+
+      const prefersReduced =
+        typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const total = items.length;
+      let currentIdx = 0;
+      let settledIdx = 0;
+      let timerId = null;
+      let paused = false;
+
+      const statusEl = el("p", { className: "visually-hidden", role: "status", "aria-live": "polite", text: "" });
+      const track = el("div", {
+        className: "top-carousel-track",
+        tabindex: "0",
+        role: "group",
+        "aria-label": "Top viewed blog slides"
+      });
+
+      const slides = items.map((item, idx) => {
+        const href = articleHref(item.slug, true);
+        const views = Number(item.view_count || 0);
+        return el("article", {
+          className: "top-carousel-slide",
+          role: "group",
+          "aria-roledescription": "slide",
+          "aria-label": `${idx + 1} of ${total}`
+        }, [
+          el("a", { href, className: "text-decoration-none d-block" }, [
+            makeCardMedia(item.cover_image_url, item.title, "top-carousel-media h-100")
+          ]),
+          el("div", { className: "top-carousel-body" }, [
+            el("div", { className: "d-flex flex-wrap align-items-center gap-2 mb-2" }, [
+              el("span", { className: "top-rank-badge" }, [
+                el("i", { className: "fas fa-fire fa-xs", "aria-hidden": "true" }),
+                `#${idx + 1} Top Viewed`
+              ]),
+              el("span", { className: "blog-cat-badge mb-0", text: item.category || "Updates" }),
+              el("span", { className: "top-views-badge" }, [
+                el("i", { className: "far fa-eye", "aria-hidden": "true" }),
+                `${views} view${views === 1 ? "" : "s"}`
+              ])
+            ]),
+            el("h3", { className: "top-carousel-title" }, [el("a", { href, text: item.title })]),
+            el("p", { className: "top-carousel-excerpt", text: item.excerpt || "" }),
+            makeTagRow(item.tags, null, 4),
+            el("div", { className: "d-flex flex-wrap align-items-center justify-content-between gap-2 mt-auto pt-2" }, [
+              el("div", { className: "blog-meta-row" }, [
+                el("span", {}, [el("i", { className: "fas fa-user me-1 text-primary", "aria-hidden": "true" }), item.author_name || "Abhilekh Team"]),
+                el("span", {}, [el("i", { className: "far fa-calendar-alt me-1 text-primary", "aria-hidden": "true" }), formatDate(item.published_at)])
+              ]),
+              el("a", { href, className: "btn btn-primary btn-sm px-3" }, [
+                "Read Article ",
+                el("i", { className: "fas fa-arrow-right", "aria-hidden": "true" })
+              ])
+            ])
+          ].filter(Boolean))
+        ]);
+      });
+
+      track.append(...slides);
+
+      const markersNav = el("nav", { className: "top-carousel-markers", "aria-label": "Choose a top blog slide" });
+      const markerBtns = items.map((item, idx) =>
+        el("button", {
+          type: "button",
+          className: "top-carousel-marker",
+          "aria-label": `Go to slide ${idx + 1}: ${item.title}`,
+          "aria-current": idx === 0 ? "true" : "false",
+          onClick: () => goTo(idx, true)
+        })
+      );
+      if (total > 1) markersNav.append(...markerBtns);
+
+      function updateMarkers(idx) {
+        markerBtns.forEach((btn, i) => btn.setAttribute("aria-current", i === idx ? "true" : "false"));
+      }
+
+      function nearestSlideIndex() {
+        const w = track.clientWidth || 1;
+        return Math.max(0, Math.min(total - 1, Math.round(track.scrollLeft / w)));
+      }
+
+      function goTo(idx, announce = false) {
+        const target = ((idx % total) + total) % total;
+        currentIdx = target;
+        updateMarkers(target);
+        const w = track.clientWidth || 0;
+        track.scrollTo({
+          left: target * w,
+          behavior: prefersReduced ? "auto" : "smooth"
+        });
+        if (announce && target !== settledIdx) {
+          settledIdx = target;
+          statusEl.textContent = `Slide ${target + 1} of ${total}: ${items[target].title}`;
+        }
+      }
+
+      const prevBtn = el("button", {
+        type: "button",
+        className: "top-carousel-btn",
+        "aria-label": "Previous top blog slide",
+        onClick: () => goTo(currentIdx - 1, true)
+      }, [el("i", { className: "fas fa-chevron-left", "aria-hidden": "true" })]);
+
+      const nextBtn = el("button", {
+        type: "button",
+        className: "top-carousel-btn",
+        "aria-label": "Next top blog slide",
+        onClick: () => goTo(currentIdx + 1, true)
+      }, [el("i", { className: "fas fa-chevron-right", "aria-hidden": "true" })]);
+
+      const controls = total > 1
+        ? el("div", { className: "top-carousel-controls" }, [prevBtn, nextBtn])
+        : null;
+
+      let rafPending = false;
+      track.addEventListener("scroll", () => {
+        if (rafPending) return;
+        rafPending = true;
+        window.requestAnimationFrame(() => {
+          rafPending = false;
+          const idx = nearestSlideIndex();
+          if (idx !== currentIdx) {
+            currentIdx = idx;
+            updateMarkers(idx);
+          }
+        });
+      }, { passive: true });
+
+      const onSettle = () => {
+        const idx = nearestSlideIndex();
+        currentIdx = idx;
+        updateMarkers(idx);
+        if (idx !== settledIdx) {
+          settledIdx = idx;
+          statusEl.textContent = `Slide ${idx + 1} of ${total}: ${items[idx].title}`;
+        }
+      };
+
+      if ("onscrollend" in window) {
+        track.addEventListener("scrollend", onSettle);
+      } else {
+        let debounce = null;
+        track.addEventListener("scroll", () => {
+          window.clearTimeout(debounce);
+          debounce = window.setTimeout(onSettle, 160);
+        }, { passive: true });
+      }
+
+      const stopTimer = () => {
+        if (timerId !== null) {
+          window.clearInterval(timerId);
+          timerId = null;
+        }
+      };
+
+      const startTimer = () => {
+        stopTimer();
+        if (total <= 1 || prefersReduced || paused || document.hidden) return;
+        timerId = window.setInterval(() => goTo(currentIdx + 1, false), 4500);
+      };
+
+      const wrap = el("section", {
+        className: "top-carousel-wrap",
+        "aria-roledescription": "carousel",
+        "aria-label": "Top 5 viewed blogs"
+      }, [
+        el("div", { className: "top-carousel" }, [controls, track].filter(Boolean)),
+        statusEl,
+        total > 1 ? markersNav : null
+      ].filter(Boolean));
+
+      wrap.addEventListener("mouseenter", () => { paused = true; stopTimer(); });
+      wrap.addEventListener("mouseleave", () => { paused = false; startTimer(); });
+      wrap.addEventListener("focusin", () => { paused = true; stopTimer(); });
+      wrap.addEventListener("focusout", (e) => {
+        if (!wrap.contains(e.relatedTarget)) {
+          paused = false;
+          startTimer();
+        }
+      });
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) stopTimer();
+        else startTimer();
+      });
+
+      rootEl.replaceChildren(wrap);
+      startTimer();
+    } catch {
+      rootEl.replaceChildren();
+    }
+  }
+
+  function initBlogListing(rootEl) {
+    const hideFeatured = rootEl?.dataset?.hideFeatured === "true";
     const featuredEl = document.getElementById("blogFeatured");
     const gridEl = document.getElementById("blogGrid");
     const catsEl = document.getElementById("blogCategories");
@@ -1951,7 +2154,7 @@
         const data = await apiGet(`/api/blogs?${qs.toString()}`);
         state.items = append ? state.items.concat(data.items || []) : data.items || [];
 
-        const showFeatured = !state.search.trim() && !state.tag && state.category === "all" && data.featured && state.items.length > 0;
+        const showFeatured = !hideFeatured && !state.search.trim() && !state.tag && state.category === "all" && data.featured && state.items.length > 0;
         if (featuredEl) {
           featuredEl.replaceChildren(...(showFeatured ? [buildFeaturedCard(data.featured, false, selectTag)] : []));
         }
@@ -2724,7 +2927,7 @@
             el("span", { className: "article-author-avatar", text: initials(article.author_name), "aria-hidden": "true" }),
             el("div", {}, [
               el("div", { className: "fw-bold text-dark", text: article.author_name || "Abhilekh Team" }),
-              el("div", { className: "small text-muted", text: `Published ${formatDate(article.published_at)} · ${article.blog_id}` })
+              el("div", { className: "small text-muted", text: `Published ${formatDate(article.published_at)} · ${article.blog_id} · ${Number(article.view_count || 0)} view${Number(article.view_count || 0) === 1 ? "" : "s"}` })
             ])
           ]),
           el("div", { className: "share-bar", "aria-label": "Article actions" }, [
@@ -2840,6 +3043,8 @@
 
     const homePreview = document.querySelector("[data-blog-home-preview]");
     if (homePreview) initHomePreview(homePreview);
+    const topCarousel = document.querySelector("[data-blog-top-carousel]");
+    if (topCarousel) initTopCarousel(topCarousel);
     const learningPreview = document.querySelector("[data-blog-learning-preview]");
     if (learningPreview) initLearningPreview(learningPreview);
     const listing = document.querySelector("[data-blog-listing]");

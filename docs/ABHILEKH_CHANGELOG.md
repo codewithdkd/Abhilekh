@@ -900,10 +900,101 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 ### Development Status
 - Session 23: **Completed locally & verified** (awaiting push & Cloud Run redeploy approval)
 
+---
 
+## Session 24 — Push Sessions 22–23 (`396286b`) & Redeploy Cloud Run (`abhilekh-blog-api-00006-hxr`)
 
+### Session Information
+- **Date & Time:** 2026-12-22 11:24 UTC
+- **Development Phase:** Production Deployment (GitHub Pages + Cloud Run Starter Tier)
+- **Objective:** Push Sessions 22–23 (translucent frosted-glass Open Writing strip, removed dummy `#resources` cards, real view counting, Top 5 viewed blogs horizontal auto-carousel, unified hub) to `origin/main` and redeploy `abhilekh-blog-api` on Cloud Run.
 
+### Changes Performed
+- Committed & pushed 8 files to `origin/main` as **`396286b`** (`8c7858b..396286b main -> main`).
+- Redeployed **`abhilekh-blog-api`** (revision **`abhilekh-blog-api-00006-hxr`**, `nodejs22`, `--no-build --run-upload`, `--max=1 --no-cpu-boost`, `--allow-unauthenticated`, `100%` traffic) in `arcane-vault-x52jj` (`asia-southeast1`).
 
+### Files Modified
+- `docs/ABHILEKH_CHANGELOG.md` — Logged Session 24 locally.
 
+### Testing
+- **Cloud Run Status:** **PASS** — `Ready: True`, `BaseImageValidated: True`, `ConfigurationsReady: True`, `RoutesReady: True` (`latestReadyRevisionName: abhilekh-blog-api-00006-hxr`).
+- **Live `GET /api/health`:** **PASS (`HTTP 200`)**.
+- **Live `GET /api/blogs?sort=popular&limit=5&page=1`:** **PASS (`HTTP 200`)**.
 
+### Development Status
+- Session 24 (Push & Cloud Run Deploy): **Completed & Live**
 
+---
+
+## Session 25 — Remove Search Toolbar from Learning Hub & Cap Featured Article Height (~30%)
+
+### Session Information
+- **Date & Time:** 2026-12-22 11:35 UTC
+- **Development Phase:** Phase 3 UI/UX Polish (User Requested)
+- **Objective:** Remove the search/category toolbar from `learning.html` (keeping it strictly on `/learning/blogs`) and cap the horizontal Featured Story card height on `/learning/blogs` from ~925px down to ~270px (~30% height) so tall images never inflate the card.
+
+### Changes Performed
+- **`learning.html`:** Removed `.blog-toolbar` (search input, category filter pills, active tag slot, and result count) between the Top 5 carousel and the 4-per-row `#blogGrid`.
+- **`css/blog.css`:**
+  - Locked `.blog-featured` desktop height to `270px` (`max-height: 280px`), changed grid split to `0.95fr / 1.35fr`, positioned `.blog-featured-media img` with `position: absolute; inset: 0; object-fit: cover`, clamped title & excerpt to 2 lines, and tightened body padding (`1.15rem 1.65rem`).
+  - Added mobile/tablet cap (`max-height: 240px; aspect-ratio: 16 / 9`) on `.blog-featured-media`.
+  - Also applied `position: absolute; inset: 0;` on `.top-carousel-media img` so tall images cannot stretch carousel slides.
+
+### Files Modified
+- `learning.html`, `css/blog.css`, `docs/ABHILEKH_CHANGELOG.md`.
+
+### Testing
+- **Static Check:** `learning.html` HTML balance check (`HTML_BALANCE_OK`) — **PASS**.
+- **Browser QA:** Pending visual check after approval (or on live deployment).
+
+### Pending Work
+- Awaiting user permission to commit & push to `origin/main` and redeploy `abhilekh-blog-api` on Cloud Run.
+
+### Development Status
+- Session 25: **Completed & Ready for Push/Deploy**
+
+---
+
+## Session 26 — Article Reading Layout, NBSP Wrapping Fix, Inline Image Auto-Upload & Icon-Only Actions
+
+### Session Information
+- **Date & Time:** 2026-12-22 11:51 UTC
+- **Development Phase:** Phase 3 UI/UX & Reliability Fix (User Requested)
+- **Objective:** On the article reading page (`learning/article.html`, `/learning/blogs/:slug`): cut excessive left/right margins by >=40%, fix text wrapping/formatting mismatch, ensure inline images pasted/dropped between paragraphs are preserved instead of stripped, and replace big labeled action buttons with compact icon-only Edit/Delete/Share buttons inline with the author row (Share opens Copy Link & Email).
+
+### Root Causes Identified (Read-Only Inspection of Live `BLOG-1002` with `?noView=1`)
+- **Non-breaking space overflow:** Live `BLOG-1002` `content_html` contained **1,046 `&nbsp;` entities and 0 normal breaking spaces** outside HTML tags (emitted by Quill 2's `getSemanticHTML()`), making paragraphs unbreakable strings that pushed past the container width and broke justification/wrapping.
+- **Disappeared mid-text images:** Live `BLOG-1002` contained **6 empty `<p style="text-align: center"></p>`** blocks between sections where pasted/dragged images (`data:image/*` / `blob:`) were stripped by `sanitizeHtmlAllowlist()`.
+- **Wide side margins:** `.article-shell` was capped at `860px` (`290px` margin per side on `1440px`).
+
+### Changes Performed
+- **`server/lib/security.js`:**
+  - Updated `sanitizeHtmlAllowlist()` to convert standalone spacer paragraphs (`<p>&nbsp;</p>` / `<div...>&nbsp;</div>`) to `<p><br></p>` via replacer callback, normalize `&nbsp;` / `\u00a0` inside text nodes to regular breaking spaces `" "`, map safe `ql-align-*` / `ql-indent-*` classes to inline styles, and cleanly strip trailing `/` on self-closing `<img ... />` tags.
+- **`js/blog.js`:**
+  - Added `normalizeEditorHtml()`, `quillClassesToStyleClient()`, `dataOrBlobToFile()`, and `uploadEmbeddedImagesInHtml()`.
+  - Updated `buildSafeFragment()` to normalize `\u00a0` in text nodes and convert Quill align/indent classes to inline styles.
+  - Added capture-phase `paste` and `drop` handlers in Quill (`createRichEditor`) so pasted screenshots / dropped image files auto-upload to `/api/images` instead of inserting base64 data URLs.
+  - Updated `getHtml()` (both Quill and fallback editors) to run `normalizeEditorHtml()` so new posts store clean wrapping spaces.
+  - Added pre-submit sweep inside `form` `onSubmit` to auto-upload any remaining `data:image/*` or `blob:` `<img>` tags before `POST /api/blogs` / `PATCH /api/blogs/:slug`, aborting with a clear error if an upload fails instead of dropping images silently.
+  - Replaced large labeled `Edit Post`, `Delete`, `Copy Link`, `LinkedIn`, and `Email` buttons inside `initArticlePage()` with **3 compact `36×36px` icon-only buttons** (`Edit`, `Delete`, `Share`) on the same horizontal row opposite the author name; clicking `Share` toggles an accessible anchored popover containing **`Copy Link`** and **`Email`** (closes on outside click or `Escape`).
+- **`css/blog.css`:**
+  - Widened `.article-shell` from `max-width: 860px` to `max-width: 1180px` (~`130px` per side on `1440px`, **55% reduction**).
+  - Capped `.article-cover` height (`max-height: 460px`).
+  - Added strict wrapping (`overflow-wrap: break-word; width: 100%; max-width: 100%; box-sizing: border-box;`), heading scale (`h1`–`h4`), cleaner paragraph spacing, `strong/b` contrast, and `:has(> ul:only-child, > ol:only-child)` nested-list cleanup inside `.article-prose`.
+  - Kept `.article-author-bar` single-row (`flex-nowrap`) with `.article-author-info`, `.article-icon-actions`, `.article-icon-btn`, and `.share-menu` styles (compact `34×34px` on `<=575.98px`).
+- **`server/tests/blog-api.test.js`:**
+  - Added Test 10 verifying NBSP normalization, spacer paragraph conversion (no literal `$2`), `ql-align-*`/`ql-indent-*` class mapping, and self-closing inline `<img>` preservation.
+
+### Files Modified
+- `server/lib/security.js`, `js/blog.js`, `css/blog.css`, `server/tests/blog-api.test.js`, `docs/ABHILEKH_CHANGELOG.md`.
+
+### Testing
+- **Syntax Checks:** `node --check js/blog.js server/app.js server/lib/security.js` — **PASS**.
+- **Automated Test Suite:** `npm test` — **PASS (11/11 subtests, 0 failed)**.
+- **Browser Visual QA:** Canceled by user before screenshot capture to push to GitHub and deploy to Cloud Run immediately.
+
+### Notes
+- Existing `BLOG-1002` text wrapping & NBSP spaces fix automatically on read (server sanitizer + client renderer). However, the 6 inline images previously stripped before publishing are no longer present in Firestore and would need to be re-inserted once via **Edit Post**.
+
+### Development Status
+- Session 26: **Completed & Deploying (GitHub + Cloud Run)**

@@ -274,6 +274,30 @@ function formatInlineSafe(text) {
  * Strict allowlist sanitizer for rich-text editor HTML (defense-in-depth).
  * Preserves safe Word-like formatting (headings, font family, size, color, highlight, alignment, inline images).
  */
+function normalizeSafeHtmlText(segment) {
+  return String(segment || "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\u00a0/g, " ");
+}
+
+function quillClassesToStyle(attrs) {
+  const rawClass = decodeBasicEntities(getAttr(attrs, "class"));
+  if (!rawClass) return "";
+  const extra = [];
+  for (const token of rawClass.split(/\s+/)) {
+    const alignMatch = token.match(/^ql-align-(left|center|right|justify)$/i);
+    if (alignMatch) {
+      extra.push(`text-align: ${alignMatch[1].toLowerCase()}`);
+      continue;
+    }
+    const indentMatch = token.match(/^ql-indent-([1-8])$/i);
+    if (indentMatch) {
+      extra.push(`padding-left: ${Number(indentMatch[1]) * 2}em`);
+    }
+  }
+  return extra.join("; ");
+}
+
 function sanitizeHtmlAllowlist(rawHtml) {
   let cleaned = String(rawHtml || "")
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
@@ -283,7 +307,19 @@ function sanitizeHtmlAllowlist(rawHtml) {
     .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "");
 
-  cleaned = cleaned.replace(/<\/?([a-z0-9]+)(\s[^>]*)?>/gi, (match, tagName, attrs = "") => {
+  // Convert standalone spacer paragraphs (<p>&nbsp;</p>) to <p><br></p> before normalizing spaces
+  cleaned = cleaned.replace(
+    /<(p|div)(\s[^>]*)?>\s*(?:&nbsp;|\u00a0)\s*<\/\1>/gi,
+    (_m, tag, attrs = "") => `<${tag}${attrs}><br></${tag}>`
+  );
+
+  // Replace non-breaking spaces in text nodes only so browsers can wrap lines properly
+  cleaned = cleaned
+    .split(/(<[^>]+>)/g)
+    .map((part) => (part.startsWith("<") && part.endsWith(">") ? part : normalizeSafeHtmlText(part)))
+    .join("");
+
+  cleaned = cleaned.replace(/<\/?([a-z0-9]+)(\s[^>]*)?\/?>/gi, (match, tagName, attrs = "") => {
     const tag = String(tagName).toLowerCase();
     const isClose = match.startsWith("</");
     if (!ALLOWED_HTML_TAGS.has(tag)) return "";
@@ -293,18 +329,21 @@ function sanitizeHtmlAllowlist(rawHtml) {
     }
     if (tag === "br" || tag === "hr") return `<${tag}>`;
 
+    // Ignore trailing slash left inside attrs capture on self-closing tags
+    const cleanAttrs = String(attrs || "").replace(/\/\s*$/, "");
+
     if (tag === "img") {
-      const rawSrc = decodeBasicEntities(getAttr(attrs, "src"));
+      const rawSrc = decodeBasicEntities(getAttr(cleanAttrs, "src"));
       const okInternal = /^\/api\/images\/img_[a-f0-9]{20}$/i.test(rawSrc);
       const okHttp = /^https?:\/\/[^\s"'<>]+$/i.test(rawSrc);
       if (!okInternal && !okHttp) return "";
-      const alt = escapeHtml(decodeBasicEntities(getAttr(attrs, "alt")).slice(0, 200));
+      const alt = escapeHtml(decodeBasicEntities(getAttr(cleanAttrs, "alt")).slice(0, 200));
       const imgAttrs = [`src="${escapeHtml(rawSrc)}"`, `alt="${alt}"`, 'loading="lazy"'];
-      const rawW = decodeBasicEntities(getAttr(attrs, "width"));
+      const rawW = decodeBasicEntities(getAttr(cleanAttrs, "width"));
       if (/^\d{1,4}$/.test(rawW)) imgAttrs.push(`width="${rawW}"`);
-      const rawH = decodeBasicEntities(getAttr(attrs, "height"));
+      const rawH = decodeBasicEntities(getAttr(cleanAttrs, "height"));
       if (/^\d{1,4}$/.test(rawH)) imgAttrs.push(`height="${rawH}"`);
-      const rawStyle = decodeBasicEntities(getAttr(attrs, "style"));
+      const rawStyle = decodeBasicEntities(getAttr(cleanAttrs, "style"));
       if (rawStyle) {
         const safeStyle = sanitizeStyleAttr(rawStyle);
         if (safeStyle) imgAttrs.push(`style="${escapeHtml(safeStyle)}"`);
@@ -314,7 +353,7 @@ function sanitizeHtmlAllowlist(rawHtml) {
 
     const outAttrs = [];
     if (tag === "a") {
-      const rawHref = decodeBasicEntities(getAttr(attrs, "href"));
+      const rawHref = decodeBasicEntities(getAttr(cleanAttrs, "href"));
       if (/^(https?:|mailto:)/i.test(rawHref)) {
         outAttrs.push(`href="${escapeHtml(rawHref)}"`);
         if (!rawHref.toLowerCase().startsWith("mailto:")) {
@@ -323,9 +362,11 @@ function sanitizeHtmlAllowlist(rawHtml) {
       }
     }
 
-    const rawStyle = decodeBasicEntities(getAttr(attrs, "style"));
-    if (rawStyle) {
-      const safeStyle = sanitizeStyleAttr(rawStyle);
+    const mergedStyle = [quillClassesToStyle(cleanAttrs), decodeBasicEntities(getAttr(cleanAttrs, "style"))]
+      .filter(Boolean)
+      .join("; ");
+    if (mergedStyle) {
+      const safeStyle = sanitizeStyleAttr(mergedStyle);
       if (safeStyle) outAttrs.push(`style="${escapeHtml(safeStyle)}"`);
     }
 

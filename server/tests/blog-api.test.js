@@ -384,4 +384,21 @@ test("Option 3 Ownership (Auto Same-Browser Token + Cross-Device PIN) for Blogs 
     assert.equal(popular.items[0].slug, popSlug);
     assert.equal(popular.items[0].view_count, 3);
   });
+
+  await t.test("10. Sanitizer normalizes NBSP spaces, preserves spacer lines, Quill classes & self-closing inline images", async () => {
+    const raw = [
+      `<p class="ql-align-justify">Every&nbsp;completed&nbsp;project&nbsp;has&nbsp;something\u00a0to\u00a0teach.</p>`,
+      `<p>&nbsp;</p>`,
+      `<p class="ql-align-center"><img src="${inlineImageUrl}" alt="Mid-text diagram" width="520" style="width: 60%; display: block; margin: 0.9rem auto" /></p>`,
+      `<p class="ql-indent-2">Indented&nbsp;note&nbsp;text.</p>`
+    ].join("");
+    const out = sanitizeHtmlAllowlist(raw);
+    assert.ok(!out.includes("&nbsp;"), "NBSP entities must be converted to normal wrapping spaces");
+    assert.ok(!out.includes("\u00a0"), "Unicode NBSP must be converted to normal wrapping spaces");
+    assert.ok(!out.includes("$2"), "Optional regex group must never emit literal $2");
+    assert.ok(out.includes('<p style="text-align: justify">Every completed project has something to teach.</p>'));
+    assert.ok(out.includes("<p><br></p>"));
+    assert.ok(out.includes(`<img src="${inlineImageUrl}" alt="Mid-text diagram" loading="lazy" width="520" style="width: 60%; display: block; margin: 0.9rem auto">`));
+    assert.ok(out.includes('<p style="padding-left: 4em">Indented note text.</p>'));
+  });
 });

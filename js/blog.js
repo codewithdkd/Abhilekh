@@ -227,12 +227,43 @@
     return out.join("; ");
   }
 
+  function normalizeEditorHtml(rawHtml) {
+    let out = String(rawHtml || "").replace(
+      /<(p|div)(\s[^>]*)?>\s*(?:&nbsp;|\u00a0)\s*<\/\1>/gi,
+      (_m, tag, attrs = "") => `<${tag}${attrs}><br></${tag}>`
+    );
+    out = out
+      .split(/(<[^>]+>)/g)
+      .map((part) => (part.startsWith("<") && part.endsWith(">") ? part : part.replace(/&nbsp;/gi, " ").replace(/\u00a0/g, " ")))
+      .join("");
+    return API_BASE ? out.split(`${API_BASE}/api/images/`).join("/api/images/") : out;
+  }
+
+  function quillClassesToStyleClient(rawClass) {
+    if (!rawClass) return "";
+    const extra = [];
+    for (const token of String(rawClass).split(/\s+/)) {
+      const alignMatch = token.match(/^ql-align-(left|center|right|justify)$/i);
+      if (alignMatch) {
+        extra.push(`text-align: ${alignMatch[1].toLowerCase()}`);
+        continue;
+      }
+      const indentMatch = token.match(/^ql-indent-([1-8])$/i);
+      if (indentMatch) {
+        extra.push(`padding-left: ${Number(indentMatch[1]) * 2}em`);
+      }
+    }
+    return extra.join("; ");
+  }
+
   function buildSafeFragment(rawHtml) {
     const frag = document.createDocumentFragment();
     const doc = new DOMParser().parseFromString(String(rawHtml || ""), "text/html");
 
     function cloneNodeSafe(src) {
-      if (src.nodeType === Node.TEXT_NODE) return document.createTextNode(src.textContent || "");
+      if (src.nodeType === Node.TEXT_NODE) {
+        return document.createTextNode((src.textContent || "").replace(/\u00a0/g, " "));
+      }
       if (src.nodeType !== Node.ELEMENT_NODE) return null;
       if (!ALLOWED_TAGS.has(src.tagName)) {
         const sub = document.createDocumentFragment();
@@ -281,9 +312,11 @@
         }
       }
 
-      const rawStyle = src.getAttribute("style");
-      if (rawStyle) {
-        const safeStyle = sanitizeStyleValue(rawStyle);
+      const mergedStyle = [quillClassesToStyleClient(src.getAttribute("class")), src.getAttribute("style")]
+        .filter(Boolean)
+        .join("; ");
+      if (mergedStyle) {
+        const safeStyle = sanitizeStyleValue(mergedStyle);
         if (safeStyle) out.setAttribute("style", safeStyle);
       }
 
@@ -400,6 +433,41 @@
       timeoutMs: 30000
     });
     return res.imageUrl;
+  }
+
+  async function dataOrBlobToFile(src, idx) {
+    const resp = await fetch(src);
+    if (!resp.ok) throw new Error(`Could not read embedded image ${idx + 1}.`);
+    const blob = await resp.blob();
+    const mime = /^image\/(jpeg|png|webp|gif)$/i.test(blob.type) ? blob.type : "image/png";
+    const ext = mime.split("/")[1].replace("jpeg", "jpg");
+    return new File([blob], `inline-image-${idx + 1}.${ext}`, { type: mime });
+  }
+
+  /**
+   * Safety-net sweep before publishing/saving: upload any remaining pasted/dragged
+   * data:image/* or blob: URLs inside editor HTML so inline images are never dropped.
+   */
+  async function uploadEmbeddedImagesInHtml(rawHtml, onProgress) {
+    if (!/src\s*=\s*["']?(?:data:image\/|blob:)/i.test(String(rawHtml || ""))) {
+      return rawHtml;
+    }
+    const doc = new DOMParser().parseFromString(String(rawHtml || ""), "text/html");
+    const targets = [...doc.querySelectorAll("img")].filter((img) => {
+      const s = (img.getAttribute("src") || "").trim();
+      return /^data:image\//i.test(s) || /^blob:/i.test(s);
+    });
+    for (let i = 0; i < targets.length; i += 1) {
+      const img = targets[i];
+      const src = (img.getAttribute("src") || "").trim();
+      if (typeof onProgress === "function") {
+        onProgress(`Uploading inline image ${i + 1} of ${targets.length}…`);
+      }
+      const file = await dataOrBlobToFile(src, i);
+      const imageUrl = await uploadInlineImage(file);
+      img.setAttribute("src", imageUrl);
+    }
+    return doc.body.innerHTML;
   }
 
   function countWords(text) {
@@ -733,9 +801,7 @@
       quill.on("text-change", updateCount);
       imgCtrl = attachWordImageController(quill.root, { onChange: updateCount });
 
-      inlineFileInput.addEventListener("change", async () => {
-        const file = inlineFileInput.files?.[0];
-        if (!file) return;
+      const insertUploadedFile = async (file) => {
         onError("");
         onStatus("Uploading inline image…");
         try {
@@ -747,13 +813,40 @@
         } catch (err) {
           onError(err.message || "Could not upload inline image.");
         }
+      };
+
+      inlineFileInput.addEventListener("change", async () => {
+        const file = inlineFileInput.files?.[0];
+        if (!file) return;
+        await insertUploadedFile(file);
       });
 
-      // Normalize resolved API_BASE back to relative /api/images/... on submit so stored HTML stays portable
+      // Auto-upload pasted screenshots / copied image files instead of inserting base64 data URLs
+      quill.root.addEventListener("paste", async (e) => {
+        const items = [...(e.clipboardData?.items || [])];
+        const imgFiles = items
+          .filter((it) => it.kind === "file" && /^image\/(jpeg|png|webp|gif)$/i.test(it.type))
+          .map((it) => it.getAsFile())
+          .filter(Boolean);
+        if (!imgFiles.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        for (const f of imgFiles) await insertUploadedFile(f);
+      }, true);
+
+      quill.root.addEventListener("drop", async (e) => {
+        const imgFiles = [...(e.dataTransfer?.files || [])].filter((f) => /^image\/(jpeg|png|webp|gif)$/i.test(f.type));
+        if (!imgFiles.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        for (const f of imgFiles) await insertUploadedFile(f);
+      }, true);
+
+      // Normalize resolved API_BASE & Quill 2 NBSP entities so stored HTML wraps cleanly and stays portable
       api = {
         getHtml() {
           const html = quill.getSemanticHTML ? quill.getSemanticHTML() : quill.root.innerHTML;
-          return API_BASE ? html.split(`${API_BASE}/api/images/`).join("/api/images/") : html;
+          return normalizeEditorHtml(html);
         },
         setHtml(rawHtml) {
           imgCtrl?.hide();
@@ -925,8 +1018,7 @@
 
       api = {
         getHtml() {
-          const html = surface.innerHTML || "";
-          return API_BASE ? html.split(`${API_BASE}/api/images/`).join("/api/images/") : html;
+          return normalizeEditorHtml(surface.innerHTML || "");
         },
         setHtml(rawHtml) {
           imgCtrl?.hide();
@@ -1422,13 +1514,23 @@
           const isEditing = Boolean(editContext);
           setFeedback(isEditing ? "Saving changes…" : "Publishing your article…", "info");
 
+          let finalHtml = html;
+          try {
+            finalHtml = await uploadEmbeddedImagesInHtml(html, (msg) => setFeedback(msg, "info"));
+            finalHtml = normalizeEditorHtml(finalHtml);
+          } catch (uploadErr) {
+            setFeedback(uploadErr.message || "One or more inline images failed to upload. Please re-insert them via the Image button.");
+            publishBtn.disabled = false;
+            return;
+          }
+
           const fd = new FormData();
           fd.append("title", title);
           fd.append("category", catSelect.value);
           if (isCustomCat) fd.append("customCategory", customCat);
           fd.append("tags", JSON.stringify(selectedTags));
           fd.append("shortDescription", descInput.value.trim());
-          fd.append("contentHtml", html);
+          fd.append("contentHtml", finalHtml);
           fd.append("content", plainText);
           fd.append("captions", JSON.stringify(selectedPhotos.map((p) => p.caption)));
           selectedPhotos.forEach((p) => fd.append("images", p.file, p.file.name));
@@ -2845,29 +2947,12 @@
       const shareUrl = location.href;
       const shareText = `${article.title} — Abhilekh`;
 
-      const copyBtn = el(
-        "button",
-        {
-          type: "button",
-          className: "btn btn-soft btn-sm",
-          onClick: async () => {
-            try {
-              await navigator.clipboard.writeText(shareUrl);
-              copyBtn.textContent = "Link Copied!";
-              window.setTimeout(() => copyBtn.replaceChildren(el("i", { className: "fas fa-link", "aria-hidden": "true" }), " Copy Link"), 2000);
-            } catch {
-              copyBtn.textContent = "Copy manually";
-            }
-          }
-        },
-        [el("i", { className: "fas fa-link", "aria-hidden": "true" }), " Copy Link"]
-      );
-
       const savedBlogToken = getOwnerToken(BLOG_OWNERS_KEY, article.blog_id);
       const editPostBtn = el("button", {
         type: "button",
-        className: "btn btn-outline-primary btn-sm",
-        title: savedBlogToken ? "Edit automatically (same browser)" : "Edit using your Edit/Delete PIN",
+        className: "article-icon-btn",
+        "aria-label": "Edit post",
+        title: savedBlogToken ? "Edit post" : "Edit post (PIN required)",
         onClick: () => {
           if (savedBlogToken) {
             openEditBlogDialog(article, { ownerToken: savedBlogToken });
@@ -2887,12 +2972,13 @@
             }
           });
         }
-      }, [el("i", { className: "fas fa-edit", "aria-hidden": "true" }), " Edit Post"]);
+      }, [el("i", { className: "fas fa-pen", "aria-hidden": "true" })]);
 
       const deletePostBtn = el("button", {
         type: "button",
-        className: "btn btn-outline-danger btn-sm",
-        title: savedBlogToken ? "Delete automatically (same browser)" : "Delete using your Edit/Delete PIN",
+        className: "article-icon-btn article-icon-btn--danger",
+        "aria-label": "Delete post",
+        title: savedBlogToken ? "Delete post" : "Delete post (PIN required)",
         onClick: () => {
           openBlogAuthDialog({
             title: "Delete Blog Article",
@@ -2916,30 +3002,90 @@
             }
           });
         }
-      }, [el("i", { className: "fas fa-trash-alt", "aria-hidden": "true" }), " Delete"]);
+      }, [el("i", { className: "fas fa-trash-alt", "aria-hidden": "true" })]);
+
+      // Anchored Share Menu (Copy Link & Email)
+      const shareCopyLabel = el("span", { text: "Copy Link" });
+      const shareCopyIcon = el("i", { className: "fas fa-link", "aria-hidden": "true" });
+      const closeShareMenu = () => {
+        shareMenu.classList.add("d-none");
+        shareBtn.setAttribute("aria-expanded", "false");
+      };
+
+      const shareCopyItem = el("button", {
+        type: "button",
+        className: "share-menu-item",
+        role: "menuitem",
+        onClick: async () => {
+          try {
+            await navigator.clipboard.writeText(shareUrl);
+            shareCopyIcon.className = "fas fa-check text-success";
+            shareCopyLabel.textContent = "Link Copied!";
+          } catch {
+            shareCopyLabel.textContent = "Copy manually";
+          }
+          window.setTimeout(() => {
+            shareCopyIcon.className = "fas fa-link";
+            shareCopyLabel.textContent = "Copy Link";
+            closeShareMenu();
+          }, 1100);
+        }
+      }, [shareCopyIcon, shareCopyLabel]);
+
+      const shareEmailItem = el("a", {
+        href: `mailto:?subject=${encodeURIComponent(shareText)}&body=${encodeURIComponent(shareUrl)}`,
+        className: "share-menu-item",
+        role: "menuitem",
+        onClick: () => closeShareMenu()
+      }, [el("i", { className: "fas fa-envelope", "aria-hidden": "true" }), el("span", { text: "Email" })]);
+
+      const shareMenu = el("div", { className: "share-menu d-none", role: "menu", "aria-label": "Share options" }, [
+        shareCopyItem,
+        shareEmailItem
+      ]);
+
+      const shareBtn = el("button", {
+        type: "button",
+        className: "article-icon-btn",
+        "aria-label": "Share article",
+        "aria-haspopup": "menu",
+        "aria-expanded": "false",
+        title: "Share article",
+        onClick: (e) => {
+          e.stopPropagation();
+          const willOpen = shareMenu.classList.contains("d-none");
+          shareMenu.classList.toggle("d-none", !willOpen);
+          shareBtn.setAttribute("aria-expanded", String(willOpen));
+        }
+      }, [el("i", { className: "fas fa-share-alt", "aria-hidden": "true" })]);
+
+      const shareWrap = el("div", { className: "share-menu-wrap" }, [shareBtn, shareMenu]);
+      document.addEventListener("click", (e) => {
+        if (!shareWrap.contains(e.target)) closeShareMenu();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !shareMenu.classList.contains("d-none")) {
+          closeShareMenu();
+          shareBtn.focus();
+        }
+      });
 
       const header = el("header", { className: "article-header" }, [
         el("span", { className: "blog-cat-badge", text: article.category || "Updates" }),
         el("h1", { className: "article-title", text: article.title }),
         makeTagRow(article.tags, null, 10),
         el("div", { className: "article-author-bar" }, [
-          el("div", { className: "d-flex align-items-center gap-3" }, [
+          el("div", { className: "article-author-info" }, [
             el("span", { className: "article-author-avatar", text: initials(article.author_name), "aria-hidden": "true" }),
-            el("div", {}, [
-              el("div", { className: "fw-bold text-dark", text: article.author_name || "Abhilekh Team" }),
-              el("div", { className: "small text-muted", text: `Published ${formatDate(article.published_at)} · ${article.blog_id} · ${Number(article.view_count || 0)} view${Number(article.view_count || 0) === 1 ? "" : "s"}` })
+            el("div", { className: "article-author-text" }, [
+              el("div", { className: "fw-bold text-dark text-truncate", text: article.author_name || "Abhilekh Team" }),
+              el("div", { className: "small text-muted text-truncate", text: `Published ${formatDate(article.published_at)} · ${article.blog_id} · ${Number(article.view_count || 0)} view${Number(article.view_count || 0) === 1 ? "" : "s"}` })
             ])
           ]),
-          el("div", { className: "share-bar", "aria-label": "Article actions" }, [
+          el("div", { className: "article-icon-actions", "aria-label": "Article actions" }, [
             editPostBtn,
             deletePostBtn,
-            copyBtn,
-            el("a", { href: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareUrl)}`, target: "_blank", rel: "noopener noreferrer", className: "btn btn-outline-primary btn-sm" }, [
-              el("i", { className: "fab fa-linkedin", "aria-hidden": "true" }), " LinkedIn"
-            ]),
-            el("a", { href: `mailto:?subject=${encodeURIComponent(shareText)}&body=${encodeURIComponent(shareUrl)}`, className: "btn btn-outline-secondary btn-sm" }, [
-              el("i", { className: "fas fa-envelope", "aria-hidden": "true" }), " Email"
-            ])
+            shareWrap
           ])
         ])
       ]);

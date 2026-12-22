@@ -1883,7 +1883,6 @@
           el("span", { className: "blog-cat-badge mb-0", text: item.category || "Updates" })
         ]),
         el("h2", { className: "blog-featured-title" }, [el("a", { href, text: item.title })]),
-        el("p", { className: "text-body mb-3", text: item.excerpt || "" }),
         makeTagRow(item.tags, onTagClick, 6),
         el("div", { className: "blog-meta-row mb-3" }, [
           el("span", {}, [el("i", { className: "fas fa-user me-1 text-primary", "aria-hidden": "true" }), item.author_name || "Abhilekh Team"]),
@@ -2213,9 +2212,19 @@
       try {
         const data = await apiGet("/api/blogs/categories");
         cachedCategories = data.categories || DEFAULT_CATEGORIES;
+        // Show only active categories (exclude hardcoded 0-count defaults), sorted by popularity, top 7 + "All" = 8 max
+        const topActive = cachedCategories
+          .filter((c) => Number(c.published_count || 0) > 0 || c.slug === state.category)
+          .sort((a, b) => Number(b.published_count || 0) - Number(a.published_count || 0))
+          .slice(0, 7);
+
+        if (!topActive.length) {
+          catsEl.replaceChildren();
+          return;
+        }
         catsEl.replaceChildren(
-          el("button", { type: "button", className: "blog-cat-pill", "aria-pressed": String(state.category === "all"), onClick: () => selectCategory("all") }, ["All Categories"]),
-          ...cachedCategories.map((c) =>
+          el("button", { type: "button", className: "blog-cat-pill", "aria-pressed": String(state.category === "all"), onClick: () => selectCategory("all") }, ["All"]),
+          ...topActive.map((c) =>
             el("button", { type: "button", className: "blog-cat-pill", "aria-pressed": String(state.category === c.slug), onClick: () => selectCategory(c.slug) }, [
               c.name,
               el("span", { className: "blog-cat-count", text: `(${c.published_count})` })
@@ -3148,7 +3157,7 @@
       sections.push(
         el("div", { className: "mt-5 pt-4 border-top d-flex flex-wrap justify-content-between gap-2" }, [
           el("a", { href: "/learning/blogs", className: "btn btn-soft" }, [el("i", { className: "fas fa-arrow-left", "aria-hidden": "true" }), " Back to Blogs & Updates"]),
-          el("a", { href: "/learning", className: "btn btn-outline-primary" }, "Learning Hub")
+          el("a", { href: "/learning", className: "btn btn-outline-primary" }, "Overview")
         ])
       );
 

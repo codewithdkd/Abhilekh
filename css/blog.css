@@ -447,13 +447,13 @@
 }
 
 .blog-featured-title {
-  font-size: clamp(1.15rem, 1.8vw, 1.45rem);
+  font-size: clamp(1.18rem, 1.85vw, 1.5rem);
   font-weight: 700;
   color: var(--ak-text);
-  line-height: 1.24;
-  margin-bottom: 0.45rem;
+  line-height: 1.26;
+  margin-bottom: 0.65rem;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -651,34 +651,64 @@
   font-size: 0.78rem;
 }
 
-/* Filter Toolbar */
+/* Filter Toolbar — compact single inline row */
 .blog-toolbar {
   background: var(--ak-surface);
   border: 1px solid var(--ak-border);
   border-radius: var(--ak-radius-lg);
-  padding: 0.95rem 1.15rem;
+  padding: 0.55rem 0.85rem;
   box-shadow: var(--ak-shadow-xs);
+}
+
+.blog-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.7rem;
+}
+
+.blog-toolbar-search {
+  flex: 1 1 220px;
+  max-width: 280px;
+  min-width: 180px;
+}
+
+.blog-toolbar-search .dir-control {
+  height: 36px;
+  font-size: 0.84rem;
 }
 
 .blog-category-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-top: 0.8rem;
+  align-items: center;
+  gap: 0.3rem;
+  flex: 1 1 auto;
+  margin-top: 0;
+}
+
+.blog-toolbar-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  white-space: nowrap;
 }
 
 .blog-cat-pill {
   border: 1px solid var(--ak-border);
   background: var(--ak-bg);
   color: var(--ak-text-secondary);
-  font-size: 0.8rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  padding: 0.32rem 0.75rem;
+  line-height: 1.2;
+  padding: 0.24rem 0.58rem;
   border-radius: var(--ak-radius-pill);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 0.32rem;
+  gap: 0.24rem;
   transition: all var(--ak-t-fast) var(--ak-ease);
 }
 
@@ -694,9 +724,19 @@
 }
 
 .blog-cat-count {
-  font-size: 0.72rem;
+  font-size: 0.65rem;
   opacity: 0.8;
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767.98px) {
+  .blog-toolbar-search {
+    max-width: none;
+    flex: 1 1 100%;
+  }
+  .blog-toolbar-meta {
+    margin-inline-start: 0;
+  }
 }
 
 /* Individual Editorial Article View */

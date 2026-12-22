@@ -997,4 +997,40 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 - Existing `BLOG-1002` text wrapping & NBSP spaces fix automatically on read (server sanitizer + client renderer). However, the 6 inline images previously stripped before publishing are no longer present in Firestore and would need to be re-inserted once via **Edit Post**.
 
 ### Development Status
-- Session 26: **Completed & Deploying (GitHub + Cloud Run)**
+- Session 26: **Completed & Live (`fd7d82c`, `abhilekh-blog-api-00007-74z`)**
+
+---
+
+## Session 27 — Inline Active Category Pills, Title-Only Featured Card, Compact Global Footer & Overview Button
+
+### Session Information
+- **Date & Time:** 2026-12-22 12:28 UTC
+- **Development Phase:** Phase 3 UI/UX Polish (User Requested)
+- **Objective:** On `/learning/blogs`, remove hardcoded 0-count category pills and show only the top 7–8 active categories inline with the search bar at a smaller font size, remove excerpt text on the compact horizontal featured card (keeping the title), reduce footer height across all pages, and rename the "Learning Hub" button to "Overview".
+
+### Changes Performed
+- **`js/blog.js`:**
+  - Updated `loadCategories()` in `initBlogListing()` to exclude hardcoded `0`-count defaults, keep only active categories (`published_count > 0` or currently selected), sort descending by count, and cap at top **7** + `All` (**8 max**).
+  - Removed the excerpt `<p>` inside `buildFeaturedCard()` so the compact horizontal featured card shows badges, title, tags, meta row, and Read Full Article CTA cleanly without body text.
+  - Renamed bottom article page button `"Learning Hub"` → `"Overview"`.
+- **`learning/blogs.html`:**
+  - Renamed hero `"Learning Hub"` button → `"Overview"`.
+  - Flattened `.blog-toolbar` into a single horizontal `.blog-toolbar-row` containing search input, inline `#blogCategories` pills, active tag slot, and compact result count.
+- **`css/blog.css`:**
+  - Styled `.blog-toolbar-row`, `.blog-toolbar-search`, `.blog-category-bar`, `.blog-toolbar-meta` for single-row inline layout with smaller pills (`0.72rem`, `0.24rem 0.58rem`, count `0.65rem`) and tightened toolbar padding (`0.55rem 0.85rem`).
+  - Relaxed `.blog-featured-title` clamp to 3 lines now that excerpt text is removed.
+- **`css/style.css`:**
+  - Reduced `.site-footer` height globally across all 15 HTML pages (`padding-top: 1.65rem`, `border-top: 3px`, tighter `.row.g-4`, `.d-flex.mb-3`, `h5`, `p`, `.footer-links`, and `.footer-bottom` `margin-top: 1.15rem; padding-block: 0.65rem;`).
+
+### Files Modified
+- `learning/blogs.html`, `js/blog.js`, `css/blog.css`, `css/style.css`, `docs/ABHILEKH_CHANGELOG.md`.
+
+### Testing
+- **Syntax Check:** `node --check js/blog.js` — **PASS**.
+- **HTML Balance Check:** `learning/blogs.html` (`HTML_BALANCE_OK`) — **PASS**.
+- **Automated Tests:** `npm test` — **PASS (11/11 subtests, 0 failed)**.
+- **Push / Deploy:** Local only — awaiting user permission to push to GitHub and redeploy Cloud Run.
+
+### Development Status
+- Session 27: **Completed locally** (awaiting push & Cloud Run redeploy approval)
+

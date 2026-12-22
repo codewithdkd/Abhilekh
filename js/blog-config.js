@@ -14,7 +14,7 @@
       ? "https://abhilekh-blog-api-926628824213.asia-southeast1.run.app"
       : "",
     allowedDomain: "shapoorji.com",
-    pageSize: 6,
+    pageSize: 8,
     commentsPageSize: 10,
     maxImages: 10,
     maxImageBytes: 680 * 1024

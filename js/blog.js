@@ -72,7 +72,12 @@
   const SAFE_FONT_SIZE_RE = /^(\d{1,2}(?:\.\d+)?(px|rem|em|%)|xx-small|x-small|small|medium|large|x-large|xx-large|smaller|larger)$/i;
   const SAFE_FONT_FAMILY_RE = /^[a-z0-9 ,"'_-]{1,80}$/i;
   const SAFE_TEXT_ALIGN_RE = /^(left|center|right|justify)$/i;
-  const SAFE_INDENT_RE = /^\d{1,3}(?:\.\d+)?(px|rem|em)$/i;
+  const SAFE_DIM_RE = /^(auto|\d{1,4}(?:\.\d+)?(px|%|rem|em))$/i;
+  const SAFE_FLOAT_RE = /^(left|right|none)$/i;
+  const SAFE_DISPLAY_RE = /^(block|inline|inline-block)$/i;
+  const SAFE_MARGIN_SINGLE_RE = /^(auto|0|\d{1,3}(?:\.\d+)?(px|rem|em|%))$/i;
+  const SAFE_MARGIN_MULTI_RE = /^(?:(?:auto|0|\d{1,3}(?:\.\d+)?(px|rem|em|%))(?:\s+|$)){1,4}$/i;
+  const SAFE_VERTICAL_ALIGN_RE = /^(baseline|top|middle|bottom|text-top|text-bottom)$/i;
 
   const DEFAULT_CATEGORIES = [
     { slug: "company-news", name: "Company News" },
@@ -162,6 +167,18 @@
     return `/learning/blogs/${encoded}`;
   }
 
+  function listingTagHref(tag) {
+    const qs = `?tag=${encodeURIComponent(tag)}`;
+    if (location.protocol === "file:") {
+      const inLearning = /\/learning\//.test(location.pathname);
+      return `${inLearning ? "blogs.html" : "learning/blogs.html"}${qs}`;
+    }
+    if (API_BASE && !location.origin.startsWith(API_BASE)) {
+      return `${API_BASE}/learning/blogs${qs}`;
+    }
+    return `/learning/blogs${qs}`;
+  }
+
   function el(tag, attrs = {}, children = []) {
     const node = document.createElement(tag);
     for (const [key, val] of Object.entries(attrs)) {
@@ -193,8 +210,18 @@
         out.push(`${prop}: ${val}`);
       } else if (prop === "text-align" && SAFE_TEXT_ALIGN_RE.test(val)) {
         out.push(`${prop}: ${val.toLowerCase()}`);
-      } else if ((prop === "padding-left" || prop === "margin-left") && SAFE_INDENT_RE.test(val)) {
-        out.push(`${prop}: ${val}`);
+      } else if ((prop === "padding-left" || prop === "margin-left" || prop === "margin-right" || prop === "margin-top" || prop === "margin-bottom") && SAFE_MARGIN_SINGLE_RE.test(val)) {
+        out.push(`${prop}: ${val.toLowerCase()}`);
+      } else if (prop === "margin" && SAFE_MARGIN_MULTI_RE.test(val)) {
+        out.push(`margin: ${val.toLowerCase().replace(/\s+/g, " ")}`);
+      } else if ((prop === "width" || prop === "height" || prop === "max-width") && SAFE_DIM_RE.test(val)) {
+        out.push(`${prop}: ${val.toLowerCase()}`);
+      } else if (prop === "float" && SAFE_FLOAT_RE.test(val)) {
+        out.push(`float: ${val.toLowerCase()}`);
+      } else if (prop === "display" && SAFE_DISPLAY_RE.test(val)) {
+        out.push(`display: ${val.toLowerCase()}`);
+      } else if (prop === "vertical-align" && SAFE_VERTICAL_ALIGN_RE.test(val)) {
+        out.push(`vertical-align: ${val.toLowerCase()}`);
       }
     }
     return out.join("; ");
@@ -225,6 +252,15 @@
         img.setAttribute("src", resolveAssetUrl(rawSrc));
         img.setAttribute("alt", (src.getAttribute("alt") || "").slice(0, 200));
         img.setAttribute("loading", "lazy");
+        const rawW = (src.getAttribute("width") || "").trim();
+        if (/^\d{1,4}$/.test(rawW)) img.setAttribute("width", rawW);
+        const rawH = (src.getAttribute("height") || "").trim();
+        if (/^\d{1,4}$/.test(rawH)) img.setAttribute("height", rawH);
+        const rawImgStyle = src.getAttribute("style");
+        if (rawImgStyle) {
+          const safeImgStyle = sanitizeStyleValue(rawImgStyle);
+          if (safeImgStyle) img.setAttribute("style", safeImgStyle);
+        }
         return img;
       }
 
@@ -373,6 +409,237 @@
   }
 
   // =========================================================================
+  // MS Word-style Inline Image Resize & Placement Controller
+  // =========================================================================
+  function attachWordImageController(editorRoot, { onChange } = {}) {
+    let activeImg = null;
+    let overlay = null;
+    let toolbar = null;
+    let sizeBadge = null;
+    let dragState = null;
+
+    function clearPlacementStyles(img) {
+      img.style.float = "";
+      img.style.display = "";
+      img.style.margin = "";
+      img.style.marginLeft = "";
+      img.style.marginRight = "";
+      img.style.marginTop = "";
+      img.style.marginBottom = "";
+      img.style.verticalAlign = "";
+    }
+
+    function applyPlacement(mode) {
+      if (!activeImg) return;
+      clearPlacementStyles(activeImg);
+      if (mode === "left") {
+        activeImg.style.float = "left";
+        activeImg.style.display = "block";
+        activeImg.style.margin = "0.25rem 1.1rem 0.65rem 0";
+      } else if (mode === "center") {
+        activeImg.style.float = "none";
+        activeImg.style.display = "block";
+        activeImg.style.margin = "0.9rem auto";
+      } else if (mode === "right") {
+        activeImg.style.float = "right";
+        activeImg.style.display = "block";
+        activeImg.style.margin = "0.25rem 0 0.65rem 1.1rem";
+      } else if (mode === "inline") {
+        activeImg.style.float = "none";
+        activeImg.style.display = "inline-block";
+        activeImg.style.verticalAlign = "middle";
+        activeImg.style.margin = "0.2rem 0.45rem";
+      }
+      if (typeof onChange === "function") onChange();
+      positionOverlay();
+    }
+
+    function applySizePreset(preset) {
+      if (!activeImg) return;
+      if (preset === "auto") {
+        activeImg.style.width = "";
+        activeImg.style.height = "auto";
+        activeImg.removeAttribute("width");
+        activeImg.removeAttribute("height");
+      } else {
+        activeImg.style.width = preset;
+        activeImg.style.height = "auto";
+        activeImg.removeAttribute("width");
+        activeImg.removeAttribute("height");
+      }
+      if (typeof onChange === "function") onChange();
+      positionOverlay();
+    }
+
+    function removeActiveImage() {
+      if (!activeImg) return;
+      const target = activeImg;
+      hide();
+      target.remove();
+      if (typeof onChange === "function") onChange();
+    }
+
+    function ensureUi() {
+      if (overlay && toolbar) return;
+      overlay = el("div", { className: "word-img-resizer d-none", "aria-hidden": "true" });
+      sizeBadge = el("div", { className: "word-img-size-badge", text: "" });
+      overlay.append(sizeBadge);
+
+      ["nw", "ne", "sw", "se"].forEach((corner) => {
+        const handle = el("div", { className: "word-img-handle", "data-corner": corner });
+        handle.addEventListener("pointerdown", (e) => {
+          if (!activeImg) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const rect = activeImg.getBoundingClientRect();
+          dragState = {
+            corner,
+            startX: e.clientX,
+            startY: e.clientY,
+            startW: rect.width,
+            startH: rect.height,
+            ratio: rect.height > 0 ? rect.width / rect.height : 1
+          };
+          handle.setPointerCapture?.(e.pointerId);
+          window.addEventListener("pointermove", onDragMove);
+          window.addEventListener("pointerup", onDragEnd);
+        });
+        overlay.append(handle);
+      });
+
+      const mkTool = (label, title, onClick, danger = false) =>
+        el("button", {
+          type: "button",
+          title,
+          "data-danger": danger ? "true" : null,
+          onClick: (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onClick();
+          }
+        }, [label]);
+
+      toolbar = el("div", { className: "word-img-toolbar d-none", role: "toolbar", "aria-label": "Image size and placement" }, [
+        mkTool("25%", "Resize to 25% width", () => applySizePreset("25%")),
+        mkTool("50%", "Resize to 50% width", () => applySizePreset("50%")),
+        mkTool("75%", "Resize to 75% width", () => applySizePreset("75%")),
+        mkTool("100%", "Resize to full width", () => applySizePreset("100%")),
+        mkTool("Auto", "Reset to natural size", () => applySizePreset("auto")),
+        el("span", { className: "word-img-sep", "aria-hidden": "true" }),
+        mkTool("Left", "Float left with text wrap", () => applyPlacement("left")),
+        mkTool("Center", "Center block", () => applyPlacement("center")),
+        mkTool("Right", "Float right with text wrap", () => applyPlacement("right")),
+        mkTool("Inline", "Place inline with text", () => applyPlacement("inline")),
+        el("span", { className: "word-img-sep", "aria-hidden": "true" }),
+        mkTool("Remove", "Remove image from article", removeActiveImage, true)
+      ]);
+
+      // Append inside closest dialog when present so it renders in top layer above ::backdrop
+      const host = editorRoot.closest("dialog") || document.body;
+      host.append(overlay, toolbar);
+    }
+
+    function onDragMove(e) {
+      if (!dragState || !activeImg) return;
+      const dx = e.clientX - dragState.startX;
+      const sign = dragState.corner === "nw" || dragState.corner === "sw" ? -1 : 1;
+      const maxParentW = Math.max(200, editorRoot.clientWidth - 24);
+      const nextW = Math.round(Math.min(maxParentW, Math.max(60, dragState.startW + dx * sign)));
+      const nextH = Math.round(nextW / (dragState.ratio || 1));
+      activeImg.style.width = `${nextW}px`;
+      activeImg.style.height = "auto";
+      activeImg.setAttribute("width", String(nextW));
+      activeImg.removeAttribute("height");
+      if (sizeBadge) sizeBadge.textContent = `${nextW} × ${nextH} px`;
+      positionOverlay();
+    }
+
+    function onDragEnd() {
+      if (!dragState) return;
+      dragState = null;
+      window.removeEventListener("pointermove", onDragMove);
+      window.removeEventListener("pointerup", onDragEnd);
+      if (typeof onChange === "function") onChange();
+    }
+
+    function positionOverlay() {
+      if (!activeImg || !activeImg.isConnected || !overlay || !toolbar) {
+        hide();
+        return;
+      }
+      const rect = activeImg.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) {
+        hide();
+        return;
+      }
+      overlay.style.left = `${rect.left}px`;
+      overlay.style.top = `${rect.top}px`;
+      overlay.style.width = `${rect.width}px`;
+      overlay.style.height = `${rect.height}px`;
+      overlay.classList.remove("d-none");
+      if (sizeBadge) sizeBadge.textContent = `${Math.round(rect.width)} × ${Math.round(rect.height)} px`;
+
+      toolbar.classList.remove("d-none");
+      const tbRect = toolbar.getBoundingClientRect();
+      const top = rect.top > tbRect.height + 16 ? rect.top - tbRect.height - 8 : Math.min(window.innerHeight - tbRect.height - 8, rect.bottom + 28);
+      const left = Math.max(8, Math.min(window.innerWidth - tbRect.width - 8, rect.left));
+      toolbar.style.top = `${top}px`;
+      toolbar.style.left = `${left}px`;
+    }
+
+    function hide() {
+      activeImg = null;
+      overlay?.classList.add("d-none");
+      toolbar?.classList.add("d-none");
+    }
+
+    function select(img) {
+      ensureUi();
+      activeImg = img;
+      positionOverlay();
+    }
+
+    const onClick = (e) => {
+      if (e.target && e.target.tagName === "IMG" && editorRoot.contains(e.target)) {
+        select(e.target);
+        return;
+      }
+      if (toolbar?.contains(e.target) || overlay?.contains(e.target)) return;
+      hide();
+    };
+
+    const onReposition = () => {
+      if (activeImg) positionOverlay();
+    };
+
+    const onKeyDown = (e) => {
+      if (e.key === "Escape" && activeImg) {
+        hide();
+      }
+    };
+
+    editorRoot.addEventListener("click", onClick);
+    document.addEventListener("scroll", onReposition, true);
+    window.addEventListener("resize", onReposition);
+    document.addEventListener("keydown", onKeyDown);
+
+    return {
+      select,
+      hide,
+      reposition: onReposition,
+      destroy() {
+        hide();
+        editorRoot.removeEventListener("click", onClick);
+        document.removeEventListener("scroll", onReposition, true);
+        window.removeEventListener("resize", onReposition);
+        document.removeEventListener("keydown", onKeyDown);
+        overlay?.remove();
+        toolbar?.remove();
+      }
+    };
+  }
+
+  // =========================================================================
   // Word-Like Rich Text Editor (Quill 2 Snow + Native ContentEditable Fallback)
   // =========================================================================
   function createRichEditor(container, { onStatus, onError }) {
@@ -384,13 +651,14 @@
     container.append(inlineFileInput);
 
     const statusText = el("span", { text: "Word-style editor ready · 0 words" });
-    const statusHint = el("span", { text: "Use the image icon to insert photos inline" });
+    const statusHint = el("span", { text: "Click any inserted image to resize, wrap Left/Right, Center, or Remove" });
     const statusBar = el("div", { className: "word-editor-status" }, [statusText, statusHint]);
 
     let api = null;
+    let imgCtrl = null;
 
     if (typeof window.Quill === "function") {
-      // Register inline style attributors so font, size, color, highlight & align render identically on article pages
+      // Register inline style attributors & Image blot preserving width/height/style/alt for MS Word-style resizing & placement
       try {
         const FontStyle = window.Quill.import("attributors/style/font");
         FontStyle.whitelist = ["Inter, sans-serif", "Arial, sans-serif", "Georgia, serif", '"Times New Roman", serif', '"Courier New", monospace'];
@@ -402,6 +670,29 @@
 
         const AlignStyle = window.Quill.import("attributors/style/align");
         window.Quill.register(AlignStyle, true);
+
+        const BaseImage = window.Quill.import("formats/image");
+        if (BaseImage && !BaseImage._akExtended) {
+          const IMAGE_FORMAT_ATTRS = ["alt", "height", "width", "style"];
+          class StyledImage extends BaseImage {
+            static formats(domNode) {
+              return IMAGE_FORMAT_ATTRS.reduce((formats, attr) => {
+                if (domNode.hasAttribute(attr)) formats[attr] = domNode.getAttribute(attr);
+                return formats;
+              }, {});
+            }
+            format(name, value) {
+              if (IMAGE_FORMAT_ATTRS.includes(name)) {
+                if (value) this.domNode.setAttribute(name, value);
+                else this.domNode.removeAttribute(name);
+              } else {
+                super.format(name, value);
+              }
+            }
+          }
+          StyledImage._akExtended = true;
+          window.Quill.register(StyledImage, true);
+        }
       } catch {
         // Proceed with Quill defaults if import path differs
       }
@@ -411,13 +702,13 @@
 
       const quill = new window.Quill(editorHost, {
         theme: "snow",
-        placeholder: "Write your blog post here… Use the toolbar for Headings, Subheadings, Fonts, Sizes, Colors, Lists, and Inline Images.",
+        placeholder: "Write your blog post here… Use the toolbar for Headings, Subheadings, Fonts, Sizes, Colors, Lists, and resizable Inline Images.",
         modules: {
           toolbar: {
             container: [
               [{ header: [1, 2, 3, 4, false] }],
               [{ font: ["Inter, sans-serif", "Arial, sans-serif", "Georgia, serif", '"Times New Roman", serif', '"Courier New", monospace'] }],
-              [{ size: ["12px", "14px", "16px", "18px", "22px", "26px", "32px"] }],
+              [{ size: [false, "12px", "14px", "16px", "18px", "22px", "26px", "32px"] }],
               ["bold", "italic", "underline", "strike"],
               [{ color: [] }, { background: [] }],
               [{ align: [] }],
@@ -440,6 +731,7 @@
         statusText.textContent = `Word-style editor · ${w} word${w === 1 ? "" : "s"}`;
       };
       quill.on("text-change", updateCount);
+      imgCtrl = attachWordImageController(quill.root, { onChange: updateCount });
 
       inlineFileInput.addEventListener("change", async () => {
         const file = inlineFileInput.files?.[0];
@@ -451,7 +743,7 @@
           const range = quill.getSelection(true) || { index: quill.getLength() };
           quill.insertEmbed(range.index, "image", resolveAssetUrl(imageUrl), "user");
           quill.setSelection(range.index + 1, 0);
-          onStatus("Inline image inserted.");
+          onStatus("Inline image inserted — click it to resize or place Left / Center / Right.");
         } catch (err) {
           onError(err.message || "Could not upload inline image.");
         }
@@ -464,6 +756,7 @@
           return API_BASE ? html.split(`${API_BASE}/api/images/`).join("/api/images/") : html;
         },
         setHtml(rawHtml) {
+          imgCtrl?.hide();
           quill.setText("");
           const frag = buildSafeFragment(rawHtml || "");
           const wrap = document.createElement("div");
@@ -479,11 +772,15 @@
           return quill.getText().trim();
         },
         clear() {
+          imgCtrl?.hide();
           quill.setText("");
           updateCount();
         },
         focus() {
           quill.focus();
+        },
+        hideImageTools() {
+          imgCtrl?.hide();
         }
       };
     } else {
@@ -494,7 +791,7 @@
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": "Article content editor",
-        "data-placeholder": "Write your blog post here… Use the toolbar above for Headings, Subheadings, Font, Size, Color, Lists, and Images."
+        "data-placeholder": "Write your blog post here… Use the toolbar above for Headings, Subheadings, Font, Size, Color, Lists, and resizable Images."
       });
 
       const exec = (cmd, val = null) => {
@@ -584,7 +881,7 @@
           const url = window.prompt("Enter link URL (https://...):");
           if (url && /^https?:\/\//i.test(url.trim())) exec("createLink", url.trim());
         }),
-        mkBtn("🖼 Image", "Insert inline image", () => {
+        mkBtn("Image", "Insert inline image", () => {
           inlineFileInput.value = "";
           inlineFileInput.click();
         }),
@@ -596,6 +893,7 @@
         statusText.textContent = `Word-style editor · ${w} word${w === 1 ? "" : "s"}`;
       };
       surface.addEventListener("input", updateCount);
+      imgCtrl = attachWordImageController(surface, { onChange: updateCount });
 
       inlineFileInput.addEventListener("change", async () => {
         const file = inlineFileInput.files?.[0];
@@ -617,7 +915,7 @@
             surface.append(img);
           }
           updateCount();
-          onStatus("Inline image inserted.");
+          onStatus("Inline image inserted — click it to resize or place Left / Center / Right.");
         } catch (err) {
           onError(err.message || "Could not upload inline image.");
         }
@@ -631,6 +929,7 @@
           return API_BASE ? html.split(`${API_BASE}/api/images/`).join("/api/images/") : html;
         },
         setHtml(rawHtml) {
+          imgCtrl?.hide();
           surface.replaceChildren(buildSafeFragment(rawHtml || ""));
           updateCount();
         },
@@ -638,11 +937,15 @@
           return (surface.textContent || "").trim();
         },
         clear() {
+          imgCtrl?.hide();
           surface.replaceChildren();
           updateCount();
         },
         focus() {
           surface.focus();
+        },
+        hideImageTools() {
+          imgCtrl?.hide();
         }
       };
     }
@@ -666,16 +969,41 @@
     return cachedCategories;
   }
 
+  function populateCategorySelect(selectEl, cats) {
+    selectEl.replaceChildren(
+      ...cats.map((c) => el("option", { value: c.slug, text: c.name })),
+      el("option", { value: "__custom__", text: "+ Custom Category…" })
+    );
+  }
+
   function ensureSubmitDialog() {
     if (submitDialogState) return submitDialogState;
 
     const dialog = el("dialog", {
       id: "blogSubmitDialog",
-      className: "blog-modal blog-modal--wide",
-      "aria-label": "Write or edit a blog article"
+      className: "blog-modal blog-modal--fullpage",
+      "aria-labelledby": "blogSubmitDialogTitle"
     });
 
-    const modalTitleEl = el("h2", { className: "h5 mb-0", text: "Write a Blog Article" });
+    let isFullPage = true;
+    const modalTitleEl = el("h1", { id: "blogSubmitDialogTitle", className: "h5 mb-0", text: "Write a Blog Article" });
+    const fullPageLabel = el("span", { text: " Compact View" });
+    const fullPageIcon = el("i", { className: "fas fa-compress-alt", "aria-hidden": "true" });
+    const fullPageBtn = el("button", {
+      type: "button",
+      className: "btn btn-sm btn-soft",
+      "aria-pressed": "true",
+      onClick: () => {
+        isFullPage = !isFullPage;
+        dialog.classList.toggle("blog-modal--fullpage", isFullPage);
+        dialog.classList.toggle("blog-modal--wide", !isFullPage);
+        fullPageBtn.setAttribute("aria-pressed", String(isFullPage));
+        fullPageIcon.className = isFullPage ? "fas fa-compress-alt" : "fas fa-expand-alt";
+        fullPageLabel.textContent = isFullPage ? " Compact View" : " Full Page";
+        editor.hideImageTools?.();
+      }
+    }, [fullPageIcon, fullPageLabel]);
+
     const closeBtn = el("button", {
       type: "button",
       className: "btn btn-sm btn-outline-secondary",
@@ -688,19 +1016,20 @@
         el("i", { className: "fas fa-file-alt text-primary", "aria-hidden": "true" }),
         modalTitleEl
       ]),
-      closeBtn
+      el("div", { className: "d-flex align-items-center gap-2" }, [fullPageBtn, closeBtn])
     ]);
 
     const body = el("div", { className: "blog-modal-body" });
+    const formWrap = el("div", { className: "blog-editor-form-wrap" });
     const feedback = el("div", { className: "mb-3 d-none", role: "alert" });
-    const successPane = el("div", { className: "d-none text-center py-3" });
+    const successPane = el("div", { className: "d-none text-center py-4" });
 
     // Edit context: null when creating, { slug, blogId, ownerToken, editPin } when editing
     let editContext = null;
-    let existingGallery = []; // { image_id, image_url, image_filename, image_caption }
+    let existingGallery = [];
     let removedImageIds = [];
+    let selectedTags = [];
 
-    const nameRow = el("div", { className: "row g-3" });
     const nameInput = el("input", {
       type: "text",
       id: "blogAuthorName",
@@ -710,24 +1039,6 @@
       maxlength: "100",
       placeholder: "Your full name"
     });
-    const emailInput = el("input", {
-      type: "email",
-      id: "blogAuthorEmail",
-      className: "form-control",
-      maxlength: "160",
-      placeholder: "Optional — for confirmation email"
-    });
-    nameRow.append(
-      el("div", { className: "col-md-6" }, [
-        el("label", { className: "form-label small fw-semibold", for: "blogAuthorName", text: "Your Name *" }),
-        nameInput
-      ]),
-      el("div", { className: "col-md-6" }, [
-        el("label", { className: "form-label small fw-semibold", for: "blogAuthorEmail", text: "Email (Optional)" }),
-        emailInput
-      ])
-    );
-
     const pinInput = el("input", {
       type: "password",
       id: "blogEditPin",
@@ -735,7 +1046,7 @@
       minlength: "4",
       maxlength: "64",
       autocomplete: "new-password",
-      placeholder: "e.g. 4+ character PIN or passphrase"
+      placeholder: "Set 4+ char PIN (for cross-device Edit/Delete)"
     });
     const togglePinBtn = el("button", {
       type: "button",
@@ -750,10 +1061,17 @@
         togglePinBtn.textContent = show ? "Hide" : "Show";
       }
     });
-    const pinBlock = el("div", { className: "p-3 rounded-3 border bg-light" }, [
-      el("label", { className: "form-label small fw-semibold mb-1", for: "blogEditPin", text: "Edit / Delete PIN *" }),
-      el("div", { className: "small text-muted mb-2", text: "Same browser gets automatic Edit/Delete access. Save this PIN to edit or delete from another browser, laptop, or Incognito." }),
-      el("div", { className: "input-group" }, [pinInput, togglePinBtn])
+
+    const nameRow = el("div", { className: "row g-3" }, [
+      el("div", { className: "col-md-6" }, [
+        el("label", { className: "form-label small fw-semibold", for: "blogAuthorName", text: "Your Name *" }),
+        nameInput
+      ]),
+      el("div", { className: "col-md-6" }, [
+        el("label", { className: "form-label small fw-semibold", for: "blogEditPin", text: "Set Edit / Delete PIN *" }),
+        el("div", { className: "input-group" }, [pinInput, togglePinBtn]),
+        el("div", { className: "form-text", text: "Auto-unlocked on this browser; enter this PIN on another browser or device." })
+      ])
     ]);
 
     const titleInput = el("input", {
@@ -766,6 +1084,85 @@
       placeholder: "Enter blog headline"
     });
     const catSelect = el("select", { id: "blogCategorySelect", className: "form-select", required: true });
+    const customCatInput = el("input", {
+      type: "text",
+      id: "blogCustomCategory",
+      className: "form-control",
+      maxlength: "60",
+      placeholder: "Enter custom category name (e.g. Case Studies)"
+    });
+    const customCatWrap = el("div", { className: "d-none" }, [
+      el("label", { className: "form-label small fw-semibold", for: "blogCustomCategory", text: "Custom Category Name *" }),
+      customCatInput
+    ]);
+    const syncCustomCat = () => {
+      const isCustom = catSelect.value === "__custom__";
+      customCatWrap.classList.toggle("d-none", !isCustom);
+      customCatInput.required = isCustom;
+      if (isCustom) customCatInput.focus();
+    };
+    catSelect.addEventListener("change", syncCustomCat);
+
+    // Interactive Tags chip input
+    const tagChipList = el("span", { className: "d-inline-flex flex-wrap gap-1" });
+    const tagTextInput = el("input", {
+      type: "text",
+      id: "blogTagsInput",
+      placeholder: "Type a tag and press Enter or comma (e.g. BIM, Guwahati, Safety)",
+      maxlength: "36"
+    });
+    const tagsWrap = el("div", { className: "tags-input-wrap" }, [tagChipList, tagTextInput]);
+
+    function renderTagChips() {
+      tagChipList.replaceChildren(
+        ...selectedTags.map((t, idx) =>
+          el("span", { className: "blog-tag-chip blog-tag-chip--active" }, [
+            `#${t}`,
+            el("button", {
+              type: "button",
+              className: "blog-tag-chip-remove",
+              "aria-label": `Remove tag ${t}`,
+              text: "×",
+              onClick: () => {
+                selectedTags.splice(idx, 1);
+                renderTagChips();
+              }
+            })
+          ])
+        )
+      );
+    }
+
+    function addTagsFromText(raw) {
+      const parts = String(raw || "").split(",");
+      for (const p of parts) {
+        const clean = p.replace(/[#<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 32);
+        if (!clean) continue;
+        if (selectedTags.length >= 10) break;
+        if (!selectedTags.some((x) => x.toLowerCase() === clean.toLowerCase())) {
+          selectedTags.push(clean);
+        }
+      }
+      renderTagChips();
+    }
+
+    tagTextInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === ",") {
+        e.preventDefault();
+        addTagsFromText(tagTextInput.value);
+        tagTextInput.value = "";
+      } else if (e.key === "Backspace" && !tagTextInput.value && selectedTags.length) {
+        selectedTags.pop();
+        renderTagChips();
+      }
+    });
+    tagTextInput.addEventListener("blur", () => {
+      if (tagTextInput.value.trim()) {
+        addTagsFromText(tagTextInput.value);
+        tagTextInput.value = "";
+      }
+    });
+
     const descInput = el("textarea", {
       id: "blogShortDesc",
       className: "form-control",
@@ -976,9 +1373,17 @@
         className: "d-grid gap-3",
         onSubmit: async (e) => {
           e.preventDefault();
+          editor.hideImageTools?.();
+          if (tagTextInput.value.trim()) {
+            addTagsFromText(tagTextInput.value);
+            tagTextInput.value = "";
+          }
+
           const title = titleInput.value.trim();
           const html = editor.getHtml();
           const plainText = editor.getText();
+          const isCustomCat = catSelect.value === "__custom__";
+          const customCat = customCatInput.value.trim();
 
           if (!editContext) {
             const authorName = nameInput.value.trim();
@@ -999,6 +1404,11 @@
             titleInput.focus();
             return;
           }
+          if (isCustomCat && customCat.length < 2) {
+            setFeedback("Please enter a custom category name (at least 2 characters).");
+            customCatInput.focus();
+            return;
+          }
           if (plainText.length < 10 && !/<img\b/i.test(html)) {
             setFeedback("Please write at least 10 characters in your article.");
             editor.focus();
@@ -1012,6 +1422,8 @@
           const fd = new FormData();
           fd.append("title", title);
           fd.append("category", catSelect.value);
+          if (isCustomCat) fd.append("customCategory", customCat);
+          fd.append("tags", JSON.stringify(selectedTags));
           fd.append("shortDescription", descInput.value.trim());
           fd.append("contentHtml", html);
           fd.append("content", plainText);
@@ -1031,6 +1443,7 @@
                 body: fd,
                 timeoutMs: 45000
               });
+              cachedCategories = null;
               dialog.close();
               location.reload();
               return;
@@ -1038,7 +1451,6 @@
 
             const authorName = nameInput.value.trim();
             fd.append("authorName", authorName);
-            fd.append("authorEmail", emailInput.value.trim());
             fd.append("editPin", pinInput.value.trim());
             fd.append("website", trapInput.value);
 
@@ -1047,6 +1459,7 @@
               body: fd,
               timeoutMs: 45000
             });
+            cachedCategories = null;
             saveDisplayName(authorName);
             if (res.ownerToken && res.article?.blog_id) {
               saveOwnerToken(BLOG_OWNERS_KEY, res.article.blog_id, res.ownerToken);
@@ -1057,8 +1470,11 @@
 
             selectedPhotos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
             selectedPhotos = [];
+            selectedTags = [];
             renderPreviews();
+            renderTagChips();
             titleInput.value = "";
+            customCatInput.value = "";
             descInput.value = "";
             pinInput.value = "";
             editor.clear();
@@ -1117,7 +1533,6 @@
       [
         el("div", { className: "visually-hidden", "aria-hidden": "true" }, [trapInput]),
         nameRow,
-        pinBlock,
         el("div", { className: "row g-3" }, [
           el("div", { className: "col-md-8" }, [
             el("label", { className: "form-label small fw-semibold", for: "blogTitleInput", text: "Blog Title *" }),
@@ -1128,12 +1543,18 @@
             catSelect
           ])
         ]),
+        customCatWrap,
+        el("div", {}, [
+          el("label", { className: "form-label small fw-semibold", for: "blogTagsInput", text: "Tags (Optional — used for Search & Filter)" }),
+          tagsWrap,
+          el("div", { className: "form-text", text: "Press Enter or comma to add up to 10 tags (e.g. BIM, Guwahati, Structural, Safety)." })
+        ]),
         el("div", {}, [
           el("label", { className: "form-label small fw-semibold", for: "blogShortDesc", text: "Short Summary (Optional)" }),
           descInput
         ]),
         el("div", {}, [
-          el("label", { className: "form-label small fw-semibold", text: "Article Content * (Word-style editor — Heading, Font, Size, Color & Inline Images)" }),
+          el("label", { className: "form-label small fw-semibold", text: "Article Content * (Word-style editor — Heading, Font, Size, Color & Resizable Inline Images)" }),
           editorShell
         ]),
         el("div", {}, [
@@ -1154,11 +1575,13 @@
       ]
     );
 
+    dialog.addEventListener("close", () => editor.hideImageTools?.());
     dialog.addEventListener("click", (e) => {
-      if (e.target === dialog) dialog.close();
+      if (e.target === dialog && !isFullPage) dialog.close();
     });
 
-    body.append(feedback, form, successPane);
+    formWrap.append(feedback, form, successPane);
+    body.append(formWrap);
     dialog.append(head, body);
     document.body.append(dialog);
 
@@ -1168,11 +1591,12 @@
       successPane,
       modalTitleEl,
       nameRow,
-      pinBlock,
       nameInput,
       pinInput,
       titleInput,
       catSelect,
+      customCatInput,
+      syncCustomCat,
       descInput,
       editor,
       publishLabel,
@@ -1183,18 +1607,36 @@
         selectedPhotos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
         selectedPhotos = [];
         removedImageIds = [];
+        tagTextInput.value = "";
         renderPreviews();
+
+        // Always start in comfortable full-page writer mode
+        isFullPage = true;
+        dialog.classList.add("blog-modal--fullpage");
+        dialog.classList.remove("blog-modal--wide");
+        fullPageBtn.setAttribute("aria-pressed", "true");
+        fullPageIcon.className = "fas fa-compress-alt";
+        fullPageLabel.textContent = " Compact View";
 
         if (editContext && article) {
           modalTitleEl.textContent = "Edit Blog Article";
           publishLabel.textContent = " Save Changes";
           footerHint.textContent = `Editing ${article.blog_id} · URL stays unchanged.`;
           nameRow.classList.add("d-none");
-          pinBlock.classList.add("d-none");
           nameInput.required = false;
           pinInput.required = false;
           titleInput.value = article.title || "";
-          catSelect.value = article.category_slug || "";
+          const hasCatOption = [...catSelect.options].some((o) => o.value === article.category_slug);
+          if (hasCatOption) {
+            catSelect.value = article.category_slug;
+            customCatInput.value = "";
+          } else if (article.category) {
+            catSelect.value = "__custom__";
+            customCatInput.value = article.category;
+          }
+          syncCustomCat();
+          selectedTags = Array.isArray(article.tags) ? article.tags.slice(0, 10) : [];
+          renderTagChips();
           descInput.value = article.excerpt || "";
           editor.setHtml(article.content_html || "");
           existingGallery = Array.isArray(article.images) ? article.images.slice() : [];
@@ -1204,7 +1646,6 @@
           publishLabel.textContent = " Publish Blog";
           footerHint.textContent = "Same-browser auto Edit/Delete + cross-device PIN.";
           nameRow.classList.remove("d-none");
-          pinBlock.classList.remove("d-none");
           nameInput.required = true;
           pinInput.required = true;
           if (!nameInput.value) nameInput.value = getSavedName();
@@ -1213,6 +1654,10 @@
           togglePinBtn.setAttribute("aria-pressed", "false");
           togglePinBtn.textContent = "Show";
           titleInput.value = "";
+          customCatInput.value = "";
+          syncCustomCat();
+          selectedTags = [];
+          renderTagChips();
           descInput.value = "";
           editor.clear();
           existingGallery = [];
@@ -1226,7 +1671,7 @@
   async function openSubmitDialog() {
     const state = ensureSubmitDialog();
     const cats = await loadCategoryOptions();
-    state.catSelect.replaceChildren(...cats.map((c) => el("option", { value: c.slug, text: c.name })));
+    populateCategorySelect(state.catSelect, cats);
     state.setMode(null, null);
     state.setFeedback("");
     state.successPane.classList.add("d-none");
@@ -1239,7 +1684,7 @@
   async function openEditBlogDialog(article, authProof) {
     const state = ensureSubmitDialog();
     const cats = await loadCategoryOptions();
-    state.catSelect.replaceChildren(...cats.map((c) => el("option", { value: c.slug, text: c.name })));
+    populateCategorySelect(state.catSelect, cats);
     state.setMode(
       {
         slug: article.slug,
@@ -1279,44 +1724,66 @@
     ]);
   }
 
-  function buildBlogCard(item, isRootPage = false) {
+  function makeTagRow(tags, onTagClick, limit = 3) {
+    const list = Array.isArray(tags) ? tags.slice(0, limit) : [];
+    if (!list.length) return null;
+    return el("div", { className: "blog-tag-row", "aria-label": "Tags" }, list.map((tag) => {
+      if (typeof onTagClick === "function") {
+        return el("button", {
+          type: "button",
+          className: "blog-tag-chip",
+          text: `#${tag}`,
+          onClick: () => onTagClick(tag)
+        });
+      }
+      return el("a", {
+        href: listingTagHref(tag),
+        className: "blog-tag-chip",
+        text: `#${tag}`
+      });
+    }));
+  }
+
+  function buildBlogCard(item, isRootPage = false, onTagClick = null) {
     const href = articleHref(item.slug, isRootPage);
-    return el("div", { className: "col-md-6 col-lg-4" }, [
+    return el("div", { className: "col-sm-6 col-lg-3" }, [
       el("article", { className: "blog-card" }, [
         el("a", { href, className: "text-decoration-none" }, [makeCardMedia(item.cover_image_url, item.title)]),
         el("div", { className: "blog-card-body" }, [
           el("span", { className: "blog-cat-badge", text: item.category || "Updates" }),
           el("h3", { className: "blog-card-title" }, [el("a", { href, text: item.title })]),
           el("p", { className: "blog-card-excerpt", text: item.excerpt || "" }),
-          el("div", { className: "blog-meta-row mb-3" }, [
+          makeTagRow(item.tags, onTagClick, 3),
+          el("div", { className: "blog-meta-row mb-2" }, [
             el("span", {}, [el("i", { className: "fas fa-user me-1", "aria-hidden": "true" }), item.author_name || "Abhilekh Team"]),
             el("span", {}, [el("i", { className: "far fa-calendar-alt me-1", "aria-hidden": "true" }), formatDate(item.published_at)])
           ]),
           el("div", { className: "blog-card-foot" }, [
             el("a", { href, className: "btn btn-soft btn-sm" }, ["Read More ", el("i", { className: "fas fa-arrow-right", "aria-hidden": "true" })])
           ])
-        ])
+        ].filter(Boolean))
       ])
     ]);
   }
 
-  function buildFeaturedCard(item, isRootPage = false) {
+  function buildFeaturedCard(item, isRootPage = false, onTagClick = null) {
     const href = articleHref(item.slug, isRootPage);
     return el("article", { className: "blog-featured mb-4" }, [
       el("a", { href, className: "text-decoration-none d-block" }, [makeCardMedia(item.cover_image_url, item.title, "blog-featured-media h-100")]),
       el("div", { className: "blog-featured-body" }, [
-        el("div", { className: "d-flex flex-wrap align-items-center gap-2 mb-3" }, [
+        el("div", { className: "d-flex flex-wrap align-items-center gap-2 mb-2" }, [
           el("span", { className: "status-pill status-pill--live", text: "Featured Story" }),
           el("span", { className: "blog-cat-badge mb-0", text: item.category || "Updates" })
         ]),
         el("h2", { className: "blog-featured-title" }, [el("a", { href, text: item.title })]),
-        el("p", { className: "text-body mb-4", text: item.excerpt || "" }),
-        el("div", { className: "blog-meta-row mb-4" }, [
+        el("p", { className: "text-body mb-3", text: item.excerpt || "" }),
+        makeTagRow(item.tags, onTagClick, 6),
+        el("div", { className: "blog-meta-row mb-3" }, [
           el("span", {}, [el("i", { className: "fas fa-user me-1 text-primary", "aria-hidden": "true" }), item.author_name || "Abhilekh Team"]),
           el("span", {}, [el("i", { className: "far fa-calendar-alt me-1 text-primary", "aria-hidden": "true" }), formatDate(item.published_at)])
         ]),
-        el("div", {}, [el("a", { href, className: "btn btn-primary" }, ["Read Full Article ", el("i", { className: "fas fa-arrow-right", "aria-hidden": "true" })])])
-      ])
+        el("div", {}, [el("a", { href, className: "btn btn-primary btn-sm px-3 py-2" }, ["Read Full Article ", el("i", { className: "fas fa-arrow-right", "aria-hidden": "true" })])])
+      ].filter(Boolean))
     ]);
   }
 
@@ -1331,11 +1798,11 @@
   }
 
   // =========================================================================
-  // Learning Hub & Homepage Previews
+  // Learning Hub & Homepage Previews (4 cards per row)
   // =========================================================================
   async function initLearningPreview(rootEl) {
     try {
-      const data = await apiGet("/api/blogs?limit=3&page=1");
+      const data = await apiGet("/api/blogs?limit=4&page=1");
       if (!data.items || !data.items.length) {
         renderOfflineState(
           rootEl,
@@ -1344,7 +1811,7 @@
         );
         return;
       }
-      rootEl.replaceChildren(el("div", { className: "row g-4" }, data.items.map((item) => buildBlogCard(item, true))));
+      rootEl.replaceChildren(el("div", { className: "row g-3" }, data.items.map((item) => buildBlogCard(item, true))));
     } catch {
       renderOfflineState(
         rootEl,
@@ -1356,7 +1823,7 @@
 
   async function initHomePreview(rootEl) {
     try {
-      const data = await apiGet("/api/blogs?limit=3&page=1");
+      const data = await apiGet("/api/blogs?limit=4&page=1");
       if (!data.items || !data.items.length) return;
       rootEl.replaceChildren(
         el("div", { className: "mt-5 pt-4 border-top" }, [
@@ -1370,7 +1837,7 @@
               el("i", { className: "fas fa-arrow-right", "aria-hidden": "true" })
             ])
           ]),
-          el("div", { className: "row g-4" }, data.items.map((item) => buildBlogCard(item, true)))
+          el("div", { className: "row g-3" }, data.items.map((item) => buildBlogCard(item, true)))
         ])
       );
     } catch {
@@ -1385,6 +1852,7 @@
     const featuredEl = document.getElementById("blogFeatured");
     const gridEl = document.getElementById("blogGrid");
     const catsEl = document.getElementById("blogCategories");
+    const activeTagEl = document.getElementById("blogActiveTag");
     const searchInput = document.getElementById("blogSearchInput");
     const countEl = document.getElementById("blogResultCount");
     const loadMoreBtn = document.getElementById("blogLoadMore");
@@ -1392,12 +1860,43 @@
     const params = new URLSearchParams(location.search);
     const state = {
       category: params.get("category") || "all",
+      tag: params.get("tag") || "",
       search: params.get("search") || "",
       page: 1,
       items: [],
       loading: false
     };
     if (searchInput && state.search) searchInput.value = state.search;
+
+    function renderActiveTag() {
+      if (!activeTagEl) return;
+      if (!state.tag) {
+        activeTagEl.className = "d-none";
+        activeTagEl.replaceChildren();
+        return;
+      }
+      activeTagEl.className = "d-inline-flex align-items-center";
+      activeTagEl.replaceChildren(
+        el("span", { className: "blog-tag-chip blog-tag-chip--active" }, [
+          `Tag: #${state.tag}`,
+          el("button", {
+            type: "button",
+            className: "blog-tag-chip-remove",
+            "aria-label": `Clear tag filter ${state.tag}`,
+            text: "×",
+            onClick: () => selectTag("")
+          })
+        ])
+      );
+    }
+
+    function selectTag(tag) {
+      state.tag = String(tag || "").trim();
+      state.page = 1;
+      state.items = [];
+      renderActiveTag();
+      fetchBlogs(false);
+    }
 
     async function loadCategories() {
       if (!catsEl) return;
@@ -1440,15 +1939,16 @@
 
       const qs = new URLSearchParams({ page: String(state.page), limit: String(cfg.pageSize) });
       if (state.category && state.category !== "all") qs.set("category", state.category);
+      if (state.tag) qs.set("tag", state.tag);
       if (state.search.trim()) qs.set("search", state.search.trim());
 
       try {
         const data = await apiGet(`/api/blogs?${qs.toString()}`);
         state.items = append ? state.items.concat(data.items || []) : data.items || [];
 
-        const showFeatured = !state.search.trim() && state.category === "all" && data.featured && state.items.length > 0;
+        const showFeatured = !state.search.trim() && !state.tag && state.category === "all" && data.featured && state.items.length > 0;
         if (featuredEl) {
-          featuredEl.replaceChildren(...(showFeatured ? [buildFeaturedCard(data.featured, false)] : []));
+          featuredEl.replaceChildren(...(showFeatured ? [buildFeaturedCard(data.featured, false, selectTag)] : []));
         }
 
         const gridItems = showFeatured ? state.items.slice(1) : state.items;
@@ -1458,14 +1958,16 @@
               el("div", { className: "dir-state bg-white border rounded-3" }, [
                 el("div", { className: "dir-state-icon" }, [el("i", { className: "fas fa-search", "aria-hidden": "true" })]),
                 el("h3", { className: "h6 mb-1", text: "No published articles found" }),
-                el("p", { className: "small text-muted mb-3", text: "Try clearing your search or choosing another category." }),
+                el("p", { className: "small text-muted mb-3", text: "Try clearing your search, tag filter, or choosing another category." }),
                 el("button", {
                   type: "button",
                   className: "btn btn-soft btn-sm",
                   text: "Reset Filters",
                   onClick: () => {
                     state.search = "";
+                    state.tag = "";
                     if (searchInput) searchInput.value = "";
+                    renderActiveTag();
                     selectCategory("all");
                   }
                 })
@@ -1473,7 +1975,7 @@
             ])
           );
         } else {
-          gridEl.replaceChildren(...gridItems.map((item) => buildBlogCard(item, false)));
+          gridEl.replaceChildren(...gridItems.map((item) => buildBlogCard(item, false, selectTag)));
         }
 
         if (countEl) {
@@ -1520,6 +2022,7 @@
       });
     }
 
+    renderActiveTag();
     loadCategories();
     fetchBlogs(false);
   }
@@ -2210,6 +2713,7 @@
       const header = el("header", { className: "article-header" }, [
         el("span", { className: "blog-cat-badge", text: article.category || "Updates" }),
         el("h1", { className: "article-title", text: article.title }),
+        makeTagRow(article.tags, null, 10),
         el("div", { className: "article-author-bar" }, [
           el("div", { className: "d-flex align-items-center gap-3" }, [
             el("span", { className: "article-author-avatar", text: initials(article.author_name), "aria-hidden": "true" }),

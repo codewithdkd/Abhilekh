@@ -13,6 +13,12 @@ const SAFE_FONT_SIZE_RE = /^(\d{1,2}(?:\.\d+)?(px|rem|em|%)|xx-small|x-small|sma
 const SAFE_FONT_FAMILY_RE = /^[a-z0-9 ,"'_-]{1,80}$/i;
 const SAFE_TEXT_ALIGN_RE = /^(left|center|right|justify)$/i;
 const SAFE_INDENT_RE = /^\d{1,3}(?:\.\d+)?(px|rem|em)$/i;
+const SAFE_DIM_RE = /^(auto|\d{1,4}(?:\.\d+)?(px|%|rem|em))$/i;
+const SAFE_FLOAT_RE = /^(left|right|none)$/i;
+const SAFE_DISPLAY_RE = /^(block|inline|inline-block)$/i;
+const SAFE_MARGIN_SINGLE_RE = /^(auto|0|\d{1,3}(?:\.\d+)?(px|rem|em|%))$/i;
+const SAFE_MARGIN_MULTI_RE = /^(?:(?:auto|0|\d{1,3}(?:\.\d+)?(px|rem|em|%))(?:\s+|$)){1,4}$/i;
+const SAFE_VERTICAL_ALIGN_RE = /^(baseline|top|middle|bottom|text-top|text-bottom)$/i;
 
 function sanitizeStyleAttr(rawStyle) {
   const safeParts = [];
@@ -31,11 +37,58 @@ function sanitizeStyleAttr(rawStyle) {
       safeParts.push(`${prop}: ${val}`);
     } else if (prop === "text-align" && SAFE_TEXT_ALIGN_RE.test(val)) {
       safeParts.push(`${prop}: ${val.toLowerCase()}`);
-    } else if ((prop === "padding-left" || prop === "margin-left") && SAFE_INDENT_RE.test(val)) {
-      safeParts.push(`${prop}: ${val}`);
+    } else if ((prop === "padding-left" || prop === "margin-left" || prop === "margin-right" || prop === "margin-top" || prop === "margin-bottom") && SAFE_MARGIN_SINGLE_RE.test(val)) {
+      safeParts.push(`${prop}: ${val.toLowerCase()}`);
+    } else if (prop === "margin" && SAFE_MARGIN_MULTI_RE.test(val)) {
+      safeParts.push(`margin: ${val.toLowerCase().replace(/\s+/g, " ")}`);
+    } else if ((prop === "width" || prop === "height" || prop === "max-width") && SAFE_DIM_RE.test(val)) {
+      safeParts.push(`${prop}: ${val.toLowerCase()}`);
+    } else if (prop === "float" && SAFE_FLOAT_RE.test(val)) {
+      safeParts.push(`float: ${val.toLowerCase()}`);
+    } else if (prop === "display" && SAFE_DISPLAY_RE.test(val)) {
+      safeParts.push(`display: ${val.toLowerCase()}`);
+    } else if (prop === "vertical-align" && SAFE_VERTICAL_ALIGN_RE.test(val)) {
+      safeParts.push(`vertical-align: ${val.toLowerCase()}`);
     }
   }
   return safeParts.join("; ");
+}
+
+function parseTags(rawInput) {
+  let list = [];
+  if (Array.isArray(rawInput)) {
+    list = rawInput;
+  } else if (typeof rawInput === "string") {
+    const trimmed = rawInput.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        list = Array.isArray(parsed) ? parsed : trimmed.split(",");
+      } catch {
+        list = trimmed.split(",");
+      }
+    } else {
+      list = trimmed.split(",");
+    }
+  }
+
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    const clean = String(item || "")
+      .replace(/[#<>]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 32);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+    if (out.length >= 10) break;
+  }
+  return out;
 }
 
 function getAttr(attrs, name) {
@@ -246,7 +299,17 @@ function sanitizeHtmlAllowlist(rawHtml) {
       const okHttp = /^https?:\/\/[^\s"'<>]+$/i.test(rawSrc);
       if (!okInternal && !okHttp) return "";
       const alt = escapeHtml(decodeBasicEntities(getAttr(attrs, "alt")).slice(0, 200));
-      return `<img src="${escapeHtml(rawSrc)}" alt="${alt}" loading="lazy">`;
+      const imgAttrs = [`src="${escapeHtml(rawSrc)}"`, `alt="${alt}"`, 'loading="lazy"'];
+      const rawW = decodeBasicEntities(getAttr(attrs, "width"));
+      if (/^\d{1,4}$/.test(rawW)) imgAttrs.push(`width="${rawW}"`);
+      const rawH = decodeBasicEntities(getAttr(attrs, "height"));
+      if (/^\d{1,4}$/.test(rawH)) imgAttrs.push(`height="${rawH}"`);
+      const rawStyle = decodeBasicEntities(getAttr(attrs, "style"));
+      if (rawStyle) {
+        const safeStyle = sanitizeStyleAttr(rawStyle);
+        if (safeStyle) imgAttrs.push(`style="${escapeHtml(safeStyle)}"`);
+      }
+      return `<img ${imgAttrs.join(" ")}>`;
     }
 
     const outAttrs = [];
@@ -359,6 +422,7 @@ module.exports = {
   plainTextToSafeHtml,
   sanitizeHtmlAllowlist,
   makeExcerpt,
+  parseTags,
   detectImageType,
   SlidingWindowRateLimiter
 };

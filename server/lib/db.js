@@ -21,24 +21,27 @@ function docKeyForEmail(email) {
 /**
  * Shared pure filter/pagination helpers so Firestore & Memory backends behave identically.
  */
-function filterAndPaginateBlogs(allBlogs, { category = "all", search = "", page = 1, limit = 6 } = {}) {
+function filterAndPaginateBlogs(allBlogs, { category = "all", tag = "", search = "", page = 1, limit = 8 } = {}) {
   const published = allBlogs
     .filter((b) => b.status === "PUBLISHED")
     .sort((a, b) => String(b.publishedAt || "").localeCompare(String(a.publishedAt || "")));
 
   const catSlug = String(category || "all").trim().toLowerCase();
+  const tagFilter = String(tag || "").trim().toLowerCase();
   const q = String(search || "").trim().toLowerCase();
 
   const filtered = published.filter((b) => {
     if (catSlug && catSlug !== "all" && b.categorySlug !== catSlug) return false;
+    const tagList = Array.isArray(b.tags) ? b.tags : [];
+    if (tagFilter && !tagList.some((t) => String(t).toLowerCase() === tagFilter)) return false;
     if (q) {
-      const hay = `${b.title} ${b.excerpt} ${b.content} ${b.authorName} ${b.category} ${b.blogId}`.toLowerCase();
+      const hay = `${b.title} ${b.excerpt} ${b.content} ${b.authorName} ${b.category} ${b.blogId} ${tagList.join(" ")}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
 
-  const safeLimit = Math.min(Math.max(1, Number(limit) || 6), 50);
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 8), 50);
   const safePage = Math.max(1, Number(page) || 1);
   const total = filtered.length;
   const end = safePage * safeLimit;
@@ -46,7 +49,7 @@ function filterAndPaginateBlogs(allBlogs, { category = "all", search = "", page 
 
   return {
     items: slice,
-    featured: published.length && catSlug === "all" && !q ? published[0] : null,
+    featured: published.length && catSlug === "all" && !tagFilter && !q ? published[0] : null,
     pagination: {
       page: safePage,
       limit: safeLimit,
@@ -279,15 +282,31 @@ class FirestoreRepository {
       this.col.blogs.where("status", "==", "PUBLISHED").get()
     ]);
     const counts = new Map();
+    const customNames = new Map();
+    const knownSlugs = new Set(categories.map((c) => c.slug));
     for (const d of blogsSnap.docs) {
-      const slug = d.data().categorySlug;
+      const data = d.data();
+      const slug = data.categorySlug;
+      if (!slug) continue;
       counts.set(slug, (counts.get(slug) || 0) + 1);
+      if (!knownSlugs.has(slug) && data.category) {
+        customNames.set(slug, data.category);
+      }
     }
-    return categories.map((c) => ({
+    const base = categories.map((c) => ({
       slug: c.slug,
       name: c.name,
       published_count: counts.get(c.slug) || 0
     }));
+    const custom = [...customNames.entries()]
+      .sort((a, b) => a[1].localeCompare(b[1]))
+      .map(([slug, name]) => ({
+        slug,
+        name,
+        is_custom: true,
+        published_count: counts.get(slug) || 0
+      }));
+    return base.concat(custom);
   }
 
   async createBlog(blog) {
@@ -382,7 +401,7 @@ class FirestoreRepository {
         if (sameCatA !== sameCatB) return sameCatB - sameCatA;
         return String(b.publishedAt || "").localeCompare(String(a.publishedAt || ""));
       })
-      .slice(0, 3);
+      .slice(0, 4);
 
     return { ...blog, images, related };
   }
@@ -605,10 +624,20 @@ class MemoryRepository {
 
   async getCategoriesWithCounts() {
     const counts = new Map();
+    const customNames = new Map();
+    const knownSlugs = new Set(this.categories.map((c) => c.slug));
     for (const b of this.blogs.values()) {
-      if (b.status === "PUBLISHED") counts.set(b.categorySlug, (counts.get(b.categorySlug) || 0) + 1);
+      if (b.status !== "PUBLISHED" || !b.categorySlug) continue;
+      counts.set(b.categorySlug, (counts.get(b.categorySlug) || 0) + 1);
+      if (!knownSlugs.has(b.categorySlug) && b.category) {
+        customNames.set(b.categorySlug, b.category);
+      }
     }
-    return this.categories.map((c) => ({ slug: c.slug, name: c.name, published_count: counts.get(c.slug) || 0 }));
+    const base = this.categories.map((c) => ({ slug: c.slug, name: c.name, published_count: counts.get(c.slug) || 0 }));
+    const custom = [...customNames.entries()]
+      .sort((a, b) => a[1].localeCompare(b[1]))
+      .map(([slug, name]) => ({ slug, name, is_custom: true, published_count: counts.get(slug) || 0 }));
+    return base.concat(custom);
   }
 
   async createBlog(blog) {
@@ -686,7 +715,7 @@ class MemoryRepository {
         if (sa !== sb) return sb - sa;
         return String(b.publishedAt || "").localeCompare(String(a.publishedAt || ""));
       })
-      .slice(0, 3);
+      .slice(0, 4);
     return { ...blog, images, related };
   }
 

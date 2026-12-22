@@ -29,6 +29,7 @@ const {
   plainTextToSafeHtml,
   sanitizeHtmlAllowlist,
   makeExcerpt,
+  parseTags,
   detectImageType,
   SlidingWindowRateLimiter
 } = require("./lib/security");
@@ -40,6 +41,7 @@ function formatBlogPublic(b) {
     title: b.title,
     category: b.category,
     category_slug: b.categorySlug,
+    tags: Array.isArray(b.tags) ? b.tags : [],
     excerpt: b.excerpt,
     author_name: b.authorName,
     cover_image_url: b.coverImageUrl || null,
@@ -219,6 +221,7 @@ function createApp(options = {}) {
     try {
       const result = await db.listBlogs({
         category: req.query.category,
+        tag: req.query.tag,
         search: req.query.search,
         page: req.query.page,
         limit: req.query.limit
@@ -424,9 +427,24 @@ function createApp(options = {}) {
         }
 
         const categories = await db.getCategories();
-        const matchedCat =
-          categories.find((c) => c.slug === categoryInput || c.name.toLowerCase() === categoryInput.toLowerCase()) ||
-          categories[0];
+        const customCategoryRaw = String(req.body?.customCategory || "").trim().replace(/\s+/g, " ").slice(0, 60);
+        let matchedCat = null;
+        if (categoryInput === "__custom__" || (customCategoryRaw && !categories.some((c) => c.slug === categoryInput || c.name.toLowerCase() === categoryInput.toLowerCase()))) {
+          if (customCategoryRaw.length < 2) {
+            return res.status(400).json({ error: "Please enter a custom category name (at least 2 characters)." });
+          }
+          const existingByName = categories.find((c) => c.name.toLowerCase() === customCategoryRaw.toLowerCase());
+          matchedCat = existingByName || {
+            slug: slugify(customCategoryRaw, "custom"),
+            name: customCategoryRaw
+          };
+        } else {
+          matchedCat =
+            categories.find((c) => c.slug === categoryInput || c.name.toLowerCase() === categoryInput.toLowerCase()) ||
+            categories[0];
+        }
+
+        const tags = parseTags(req.body?.tags);
 
         // Parse optional captions JSON array safely
         let captions = [];
@@ -500,6 +518,7 @@ function createApp(options = {}) {
           title,
           category: matchedCat.name,
           categorySlug: matchedCat.slug,
+          tags,
           excerpt: makeExcerpt(excerptSource, 240),
           content: plainContent,
           contentHtml: safeHtml,
@@ -621,9 +640,23 @@ function createApp(options = {}) {
         }
 
         const categories = await db.getCategories();
-        const matchedCat =
-          categories.find((c) => c.slug === categoryInput || c.name.toLowerCase() === categoryInput.toLowerCase()) ||
-          { name: blog.category, slug: blog.categorySlug };
+        const customCategoryRaw = String(req.body?.customCategory || "").trim().replace(/\s+/g, " ").slice(0, 60);
+        let matchedCat = null;
+        if (categoryInput === "__custom__" || (customCategoryRaw && !categories.some((c) => c.slug === categoryInput || c.name.toLowerCase() === categoryInput.toLowerCase()))) {
+          if (customCategoryRaw.length < 2) {
+            return res.status(400).json({ error: "Please enter a custom category name (at least 2 characters)." });
+          }
+          const existingByName = categories.find((c) => c.name.toLowerCase() === customCategoryRaw.toLowerCase());
+          matchedCat = existingByName || {
+            slug: slugify(customCategoryRaw, "custom"),
+            name: customCategoryRaw
+          };
+        } else {
+          matchedCat =
+            categories.find((c) => c.slug === categoryInput || c.name.toLowerCase() === categoryInput.toLowerCase()) ||
+            { name: blog.category, slug: blog.categorySlug };
+        }
+        const tags = req.body?.tags !== undefined ? parseTags(req.body.tags) : (Array.isArray(blog.tags) ? blog.tags : []);
 
         // Remove selected existing gallery images
         let removedIds = [];
@@ -713,6 +746,7 @@ function createApp(options = {}) {
           title,
           category: matchedCat.name,
           categorySlug: matchedCat.slug,
+          tags,
           excerpt: makeExcerpt(shortDescription || plainContent || title, 240),
           content: plainContent,
           contentHtml: safeHtml,

@@ -317,4 +317,45 @@ test("Option 3 Ownership (Auto Same-Browser Token + Cross-Device PIN) for Blogs 
     assert.equal(delOk.status, 200);
     assert.equal((await fetch(`${srv.base}/api/blogs/${slug}`)).status, 404);
   });
+
+  await t.test("8. Custom categories, tags search/filter & Word-style image resize/wrap sanitization", async () => {
+    const cleanImg = sanitizeHtmlAllowlist(
+      `<p><img src="${inlineImageUrl}" alt="Site" width="420" style="width: 50%; height: auto; float: left; margin: 0.25rem 1.1rem 0.65rem 0; position: absolute" onerror="alert(1)"></p>`
+    );
+    assert.ok(cleanImg.includes('width="420"'));
+    assert.ok(cleanImg.includes("width: 50%"));
+    assert.ok(cleanImg.includes("float: left"));
+    assert.ok(!cleanImg.includes("position") && !cleanImg.includes("onerror"));
+
+    const fd = new FormData();
+    fd.append("authorName", "Deepak");
+    fd.append("editPin", "9876");
+    fd.append("title", "Custom Category & Tag Test Post");
+    fd.append("category", "__custom__");
+    fd.append("customCategory", "MEP Coordination");
+    fd.append("tags", JSON.stringify(["BIM", "Guwahati", "bim", "HVAC"]));
+    fd.append("contentHtml", `<p><img src="${inlineImageUrl}" style="width: 50%; float: left; margin: 0.25rem 1rem 0.5rem 0">Detailed engineering insights for MEP coordination.</p>`);
+
+    const pub = await fetch(`${srv.base}/api/blogs`, { method: "POST", headers: csrf, body: fd });
+    assert.equal(pub.status, 201);
+    const pubData = await pub.json();
+    assert.equal(pubData.article.category, "MEP Coordination");
+    assert.equal(pubData.article.category_slug, "mep-coordination");
+    assert.deepEqual(pubData.article.tags, ["BIM", "Guwahati", "HVAC"]);
+
+    // Custom category shows up in /api/blogs/categories with count
+    const cats = (await (await fetch(`${srv.base}/api/blogs/categories`)).json()).categories;
+    const custom = cats.find((c) => c.slug === "mep-coordination");
+    assert.ok(custom && custom.published_count === 1 && custom.is_custom === true);
+
+    // Tag filter works case-insensitively
+    const byTag = await (await fetch(`${srv.base}/api/blogs?tag=guwahati`)).json();
+    assert.equal(byTag.items.length, 1);
+    assert.equal(byTag.items[0].blog_id, pubData.article.blog_id);
+
+    // Search query matches tags too
+    const bySearch = await (await fetch(`${srv.base}/api/blogs?search=hvac`)).json();
+    assert.equal(bySearch.items.length, 1);
+    assert.equal(bySearch.items[0].blog_id, pubData.article.blog_id);
+  });
 });

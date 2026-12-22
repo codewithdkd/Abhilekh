@@ -78,20 +78,20 @@
     </header>
 
     <main id="main-content">
-        <section class="page-hero">
+        <section class="page-hero page-hero--compact">
             <div class="container">
                 <nav aria-label="Breadcrumb">
-                    <ol class="ak-breadcrumb">
+                    <ol class="ak-breadcrumb ak-breadcrumb--compact">
                         <li><a href="index.html">Home</a></li>
                         <li aria-current="page">Learning</li>
                     </ol>
                 </nav>
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                    <div>
-                        <h1 class="mb-2">Abhilekh Learning Hub</h1>
+                <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-2 gap-lg-4">
+                    <div class="flex-grow-1" style="min-width: 0;">
+                        <h1 class="mb-1">Abhilekh Learning Hub</h1>
                         <p class="page-hero-lead">Engineering insights, project lessons learned, and employee-contributed Blogs &amp; Updates from across Shapoorji Pallonji Design &amp; Build.</p>
                     </div>
-                    <nav class="learning-subnav" aria-label="Learning sections">
+                    <nav class="learning-subnav flex-shrink-0" aria-label="Learning sections">
                         <a href="/learning" aria-current="page">Overview</a>
                         <a href="/learning/blogs">Blogs &amp; Updates</a>
                         <a href="#resources">Learning Resources</a>
@@ -101,17 +101,34 @@
         </section>
 
         <!-- New Feature: Blogs & Updates -->
-        <section class="section-block">
+        <section class="section-block learning-blogs-section">
             <div class="container">
-                <div class="d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-3 mb-4">
-                    <div>
-                        <span class="section-eyebrow"><i class="fas fa-newspaper" aria-hidden="true"></i> New Publishing Module</span>
-                        <h2 class="section-title mb-1">Blogs &amp; Updates</h2>
-                        <p class="section-lead mb-0">Company news, project achievements, construction milestones, employee stories, and technology insights — reviewed before publication.</p>
+                <!-- Open Writing & Discussions Banner (compact, matching user reference) -->
+                <div class="submit-callout submit-callout--compact mb-3">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-lg-8">
+                            <span class="status-pill status-pill--live mb-2">Open Writing &amp; Discussions</span>
+                            <h2 class="h4 mb-1">Share Your Project Story &amp; Engineering Insights</h2>
+                            <p class="mb-2 small">
+                                Write directly in a Word-style rich text editor with headings, subheadings, fonts, colors, sizes, lists, and resizable inline images—or attach a photo gallery. Commenting and nested replies are completely open with no password or login required.
+                            </p>
+                            <div class="small text-white-50">
+                                <i class="fas fa-images me-1" aria-hidden="true"></i>
+                                Format posts like a Word document, insert &amp; resize photos anywhere, and publish instantly.
+                            </div>
+                        </div>
+                        <div class="col-lg-4 d-flex flex-wrap gap-2 justify-content-lg-end">
+                            <button type="button" class="btn btn-light" data-open-blog-submit><i class="fas fa-pen-nib" aria-hidden="true"></i> Write a Blog</button>
+                            <a href="/learning/blogs" class="btn btn-outline-light">View All Blogs</a>
+                        </div>
                     </div>
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <a href="/learning/blogs" class="btn btn-primary"><i class="fas fa-book-open" aria-hidden="true"></i> View All Blogs</a>
-                        <button type="button" class="btn btn-soft" data-open-blog-submit><i class="fas fa-pen-nib" aria-hidden="true"></i> Write a Blog</button>
+                </div>
+
+                <div class="mb-3">
+                    <span class="section-eyebrow mb-1"><i class="fas fa-newspaper" aria-hidden="true"></i> New Publishing Module</span>
+                    <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2">
+                        <h2 class="section-title mb-0">Blogs &amp; Updates</h2>
+                        <p class="small text-muted mb-0">Company news, project achievements, construction milestones, employee stories, and technology insights.</p>
                     </div>
                 </div>
 
@@ -121,32 +138,11 @@
                         <p class="small text-muted mb-0">Loading latest published blogs...</p>
                     </div>
                 </div>
-
-                <!-- Employee Contribution Callout -->
-                <div class="submit-callout mt-5">
-                    <div class="row g-4 align-items-center">
-                        <div class="col-lg-8">
-                            <span class="status-pill status-pill--live mb-2">Open Writing &amp; Discussions</span>
-                            <h3 class="h4 mb-2">Share Your Project Story &amp; Engineering Insights</h3>
-                            <p class="mb-3">
-                                Write directly in a Word-style rich text editor with headings, subheadings, fonts, colors, sizes, lists, and inline images—or attach a photo gallery. Commenting and nested replies are completely open with no password or login required.
-                            </p>
-                            <div class="small text-white-50">
-                                <i class="fas fa-images me-1" aria-hidden="true"></i>
-                                Format posts like a Word document, insert photos anywhere, and publish instantly to the archive.
-                            </div>
-                        </div>
-                        <div class="col-lg-4 d-flex flex-wrap gap-2 justify-content-lg-end">
-                            <button type="button" class="btn btn-light" data-open-blog-submit><i class="fas fa-pen-nib" aria-hidden="true"></i> Write a Blog</button>
-                            <a href="/learning/blogs" class="btn btn-outline-light">Browse Archive</a>
-                        </div>
-                    </div>
-                </div>
             </div>
         </section>
 
         <!-- Preserved Existing Learning Resources -->
-        <section id="resources" class="section-block section-block--surface">
+        <section id="resources" class="section-block section-block--surface learning-resources-section">
             <div class="container">
                 <div class="text-center mx-auto mb-5" style="max-width: 720px;">
                     <span class="section-eyebrow"><i class="fas fa-lightbulb" aria-hidden="true"></i> Existing Resources</span>

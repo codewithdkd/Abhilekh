@@ -78,41 +78,42 @@
     </header>
 
     <main id="main-content">
-        <section class="page-hero">
+        <section class="page-hero page-hero--compact">
             <div class="container">
                 <nav aria-label="Breadcrumb">
-                    <ol class="ak-breadcrumb">
+                    <ol class="ak-breadcrumb ak-breadcrumb--compact">
                         <li><a href="/index.html">Home</a></li>
                         <li><a href="/learning">Learning</a></li>
                         <li aria-current="page">Blogs &amp; Updates</li>
                     </ol>
                 </nav>
-                <div class="d-flex flex-wrap align-items-end justify-content-between gap-3">
+                <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-2 gap-lg-4">
                     <div>
-                        <h1 class="mb-2">Blogs &amp; Updates</h1>
+                        <h1 class="mb-1">Blogs &amp; Updates</h1>
                         <p class="page-hero-lead">Curated news, project milestones, achievements, employee stories, and engineering innovations published across Design &amp; Build.</p>
                     </div>
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <button type="button" class="btn btn-light" data-open-blog-submit><i class="fas fa-pen-nib" aria-hidden="true"></i> Write a Blog</button>
-                        <a href="/learning" class="btn btn-outline-light">Learning Hub</a>
+                    <div class="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+                        <button type="button" class="btn btn-light btn-sm px-3 py-2" data-open-blog-submit><i class="fas fa-pen-nib" aria-hidden="true"></i> Write a Blog</button>
+                        <a href="/learning" class="btn btn-outline-light btn-sm px-3 py-2">Learning Hub</a>
                     </div>
                 </div>
             </div>
         </section>
 
-        <section class="section-block" data-blog-listing>
+        <section class="section-block learning-blogs-section" data-blog-listing>
             <div class="container">
-                <!-- Search & Category Filter Toolbar -->
+                <!-- Search, Category & Tag Filter Toolbar -->
                 <div class="blog-toolbar mb-4">
                     <div class="row g-3 align-items-center">
                         <div class="col-md-7 col-lg-5">
                             <label for="blogSearchInput" class="visually-hidden">Search blogs and updates</label>
                             <div class="dir-search-wrap">
                                 <i class="fas fa-search" aria-hidden="true"></i>
-                                <input type="search" id="blogSearchInput" class="form-control dir-control" placeholder="Search articles by title, keyword, author, or category..." autocomplete="off">
+                                <input type="search" id="blogSearchInput" class="form-control dir-control" placeholder="Search by title, keyword, author, category, or tag..." autocomplete="off">
                             </div>
                         </div>
-                        <div class="col-md-5 col-lg-7 d-flex flex-wrap align-items-center justify-content-md-end gap-3">
+                        <div class="col-md-5 col-lg-7 d-flex flex-wrap align-items-center justify-content-md-end gap-2">
+                            <span id="blogActiveTag" class="d-none"></span>
                             <span class="small fw-semibold text-muted" id="blogResultCount" aria-live="polite">Loading articles...</span>
                         </div>
                     </div>

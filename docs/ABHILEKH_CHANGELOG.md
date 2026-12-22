@@ -686,4 +686,65 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 ### Development Status
 - Session 17 (Cloud Run Option 3 Redeploy): **Completed & Live** (GitHub Pages push pending user permission)
 
+---
+
+## Session 18 — Compact Learning Hub, 4-Per-Row Blog Cards, Full-Page Writer, Custom Categories, Tags & MS Word-Style Image Resize/Placement
+
+### Session Information
+- **Date & Time:** 2026-12-22 08:13–08:27 UTC
+- **Development Phase:** Phase 3 UI/UX & Blog Editor Refinement (User Requested)
+- **Objective:** Compact the Learning Hub hero with inline right-side navigation pills, tighten section spacing, move the **Open Writing & Discussions** callout banner up with `View All Blogs` replacing `Browse Archive`, shrink blog cards to 4 per row matching *Learnings From the Projects*, open the Blog Writer in **Full Page** mode (with `Compact View` toggle), replace `Email (Optional)` with `Set Edit / Delete PIN *`, add `+ Custom Category…` and **Tags** (searchable & filterable), and add **MS Word-style inline image resizing and Left/Center/Right/Inline placement**.
+
+### Changes Performed
+- **`learning.html` & `learning/blogs.html`:**
+  - Switched top banner to `.page-hero.page-hero--compact` with `.ak-breadcrumb--compact` and placed `Overview`, `Blogs & Updates`, and `Learning Resources` inline on the right side in the same row as the heading/lead.
+  - Applied `.learning-blogs-section` (tight top padding) and `.learning-resources-section`.
+  - Placed the compact dark navy **Open Writing & Discussions** banner (`Share Your Project Story & Engineering Insights`) at the top of the Blogs & Updates section with **`Write a Blog`** and **`View All Blogs`** (removed `Browse Archive` and duplicate heading-row buttons).
+  - Updated `learning/blogs.html` toolbar with tag search placeholder and `#blogActiveTag` removable filter pill slot.
+- **`css/blog.css`:**
+  - Added `.page-hero--compact`, `.ak-breadcrumb--compact`, `.learning-blogs-section`, `.learning-resources-section`, `.submit-callout--compact`, and single-row `.learning-subnav` (fixing wrapped mobile `border-radius` to `--ak-radius-lg`).
+  - Shrunk `.blog-card` padding, title (2-line clamp), excerpt (3-line clamp), meta, and footer button to match 4-per-row `.learning-card` density.
+  - Added `.blog-tag-row`, `.blog-tag-chip*`, `.tags-input-wrap`, `.blog-modal--fullpage` (sticky toolbar + centered writing paper canvas), modern dialog scroll containment (`overscroll-behavior: contain` on `dialog:modal` and `dialog::backdrop`), and `.word-img-resizer` / `.word-img-handle` / `.word-img-toolbar` styles plus float clearfixes.
+- **`server/lib/security.js`:**
+  - Extended `sanitizeStyleAttr()` and `sanitizeHtmlAllowlist()` to safely keep validated image `width`, `height`, `max-width`, `float`, `display`, `margin*`, and `vertical-align` while still stripping XSS vectors.
+  - Added and exported `parseTags()` (deduped, sanitized, max 10 tags × 32 chars).
+- **`server/lib/db.js`:**
+  - Updated `filterAndPaginateBlogs()` to support `tag` exact filtering and include `tags` in `search` matching; defaulted `limit` to `8`.
+  - Updated `getCategoriesWithCounts()` in both `FirestoreRepository` and `MemoryRepository` to automatically aggregate published custom categories (`is_custom: true`).
+  - Increased related articles slice from `3` to `4`.
+- **`server/app.js`:**
+  - Exposed `tags` in `formatBlogPublic()` and forwarded `req.query.tag` in `GET /api/blogs`.
+  - Added `customCategory` and `tags` handling to both `POST /api/blogs` and `PATCH /api/blogs/:slug`.
+- **`js/blog-config.js`:** Updated `pageSize` from `6` to `8` for balanced 4-card rows.
+- **`js/blog.js`:**
+  - Extended client-side sanitizer and registered a Quill 2 `StyledImage` blot preserving `alt`, `width`, `height`, and `style`.
+  - Added `attachWordImageController()` for both Quill 2 and native `contenteditable` fallback: click any inline image for blue selection box, 4 corner aspect-locked drag resize handles with live `W × H px` badge, size presets (`25%`, `50%`, `75%`, `100%`, `Auto`), placement/wrap (`Left`, `Center`, `Right`, `Inline`), and `Remove`.
+  - Upgraded Write/Edit Blog modal to open in **Full Page** mode by default (with `Compact View` / `Full Page` toggle) and `aria-labelledby`.
+  - Removed `Email (Optional)` and moved `Set Edit / Delete PIN *` (with Show/Hide) side-by-side next to `Your Name *`.
+  - Added `+ Custom Category…` dropdown option revealing required `Custom Category Name *` input, and interactive `#tag` chip input (Enter/comma to add, × to remove).
+  - Updated `buildBlogCard()` to `col-sm-6 col-lg-3` (4 cards per row), fetched 4 cards in `initLearningPreview()` / `initHomePreview()`, rendered clickable `#tag` chips on cards/featured/article pages, and wired live `?tag=` filtering on `/learning/blogs`.
+  - Fixed Quill 2 default font size label (`[false, "12px", ...]`) so toolbar displays `16px` when unset.
+- **`server/tests/blog-api.test.js`:** Added subtest 8 covering custom categories, tag dedup, `?tag=` filter, tag `search`, and MS Word-style image resize/wrap sanitization.
+
+### Files Modified
+- `learning.html`, `learning/blogs.html`, `css/blog.css`, `js/blog-config.js`, `js/blog.js`, `server/lib/security.js`, `server/lib/db.js`, `server/app.js`, `server/tests/blog-api.test.js`, `docs/ABHILEKH_CHANGELOG.md`.
+
+### Testing
+- **`npm test` (`node --test server/tests/blog-api.test.js`):** **PASS (`9/9`, `2430ms`)**.
+- **JS syntax checks:** **PASS (`ALL_JS_OK`)**.
+- **HTML balance check (`learning.html`, `learning/blogs.html`):** **PASS (`HTML_BALANCE_OK`)**.
+- **Direct API checks (`curl` against local in-memory server):** **PASS** — `GET /api/blogs?page=1&limit=8&tag=BIM` returned `200 OK` (2 matching posts); `GET /api/blogs/categories` returned `200 OK` including `mep-coordination` (`is_custom: true, published_count: 1`).
+- **Browser QA (`http://127.0.0.1:8091`, Desktop `1440×900` & Mobile `390×844`):**
+  - `/learning.html` Desktop: **PASS** — compact hero (`157.94px`), inline right-side pills, `Open Writing & Discussions` banner with `Write a Blog` + `View All Blogs` (no `Browse Archive`), all 4 blog cards aligned on one row (`y = 544.20px`, `312px` wide each), `0px` horizontal overflow.
+  - Full-Page Blog Writer: **PASS** — opens full page (`1440×840`), `Compact View`/`Full Page` toggle works, `Email (Optional)` removed, `Set Edit / Delete PIN *` beside `Your Name *`, `+ Custom Category…` reveals `Custom Category Name *`, `#BIM` & `#Guwahati` chips render, Quill 2 toolbar renders (`18` buttons).
+  - `/learning/blogs` initial load & article page `/learning/blogs/qa-sample-1-blog-1001` & `/learning/blogs?tag=BIM`: **PASS** — `MEP Coordination (1)` custom category pill visible, 4-card row aligned, clickable `#BIM`/`#Guwahati`/`#Roof` pills under `<h1>`, direct `?tag=BIM` shows the 2 matching articles. *(Sandbox browser note: interactive `fetch()` calls to `127.0.0.1:8091/api/blogs*` returned `403` inside the isolated browser sandbox; `curl` confirmed Express itself returns `200 OK` and `server/app.js` has no `403` paths on `GET` endpoints.)*
+  - `/learning.html` Mobile (`390×844`): **PASS** — `0px` horizontal overflow; spotted wrapped `.learning-subnav` pill rounding and tightened it to `--ak-radius-lg`.
+
+### Pending Work
+- Awaiting user permission to **commit & push to GitHub (`origin/main`)** and **redeploy `abhilekh-blog-api` on Cloud Run** so both live environments serve these updates together.
+
+### Development Status
+- Session 18: **Completed locally & verified** (push & Cloud Run redeploy awaiting approval)
+
+
 

@@ -1069,10 +1069,13 @@
       ]),
       el("div", { className: "col-md-6" }, [
         el("label", { className: "form-label small fw-semibold", for: "blogEditPin", text: "Set Edit / Delete PIN *" }),
-        el("div", { className: "input-group" }, [pinInput, togglePinBtn]),
-        el("div", { className: "form-text", text: "Auto-unlocked on this browser; enter this PIN on another browser or device." })
+        el("div", { className: "input-group" }, [pinInput, togglePinBtn])
       ])
     ]);
+    const pinNote = el("div", {
+      className: "form-text mt-0",
+      text: "Auto-unlocked on this browser; enter this PIN on another browser or device."
+    });
 
     const titleInput = el("input", {
       type: "text",
@@ -1533,6 +1536,7 @@
       [
         el("div", { className: "visually-hidden", "aria-hidden": "true" }, [trapInput]),
         nameRow,
+        pinNote,
         el("div", { className: "row g-3" }, [
           el("div", { className: "col-md-8" }, [
             el("label", { className: "form-label small fw-semibold", for: "blogTitleInput", text: "Blog Title *" }),
@@ -1546,8 +1550,7 @@
         customCatWrap,
         el("div", {}, [
           el("label", { className: "form-label small fw-semibold", for: "blogTagsInput", text: "Tags (Optional — used for Search & Filter)" }),
-          tagsWrap,
-          el("div", { className: "form-text", text: "Press Enter or comma to add up to 10 tags (e.g. BIM, Guwahati, Structural, Safety)." })
+          tagsWrap
         ]),
         el("div", {}, [
           el("label", { className: "form-label small fw-semibold", for: "blogShortDesc", text: "Short Summary (Optional)" }),
@@ -1623,6 +1626,7 @@
           publishLabel.textContent = " Save Changes";
           footerHint.textContent = `Editing ${article.blog_id} · URL stays unchanged.`;
           nameRow.classList.add("d-none");
+          pinNote.classList.add("d-none");
           nameInput.required = false;
           pinInput.required = false;
           titleInput.value = article.title || "";
@@ -1646,6 +1650,7 @@
           publishLabel.textContent = " Publish Blog";
           footerHint.textContent = "Same-browser auto Edit/Delete + cross-device PIN.";
           nameRow.classList.remove("d-none");
+          pinNote.classList.remove("d-none");
           nameInput.required = true;
           pinInput.required = true;
           if (!nameInput.value) nameInput.value = getSavedName();

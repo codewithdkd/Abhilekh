@@ -84,9 +84,34 @@
   padding: clamp(1rem, 2vw, 1.3rem) clamp(1.15rem, 2.4vw, 1.65rem);
 }
 
+.submit-callout--full {
+  border-radius: 0;
+  box-shadow: none;
+  padding-block: clamp(1rem, 2vw, 1.35rem);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
 .submit-callout h3,
 .submit-callout h2 {
   color: #ffffff;
+}
+
+/* Black entered text in blog writer, PIN dialogs & comment inputs */
+.blog-modal .form-control,
+.blog-modal .form-select,
+.blog-modal .tags-input-wrap input,
+.comment-composer .form-control,
+.comment-inline-form .form-control,
+.word-editor-shell .ql-editor,
+.word-fallback-surface {
+  color: #000000;
+}
+
+.blog-modal .form-control::placeholder,
+.blog-modal .tags-input-wrap input::placeholder,
+.comment-composer .form-control::placeholder,
+.comment-inline-form .form-control::placeholder {
+  color: #64748b;
 }
 
 /* Featured Editorial Article Card */

@@ -746,5 +746,66 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 ### Development Status
 - Session 18: **Completed locally & verified** (push & Cloud Run redeploy awaiting approval)
 
+---
+
+## Session 19 — Push Session 18 (`8175917`) & Redeploy Cloud Run (`abhilekh-blog-api-00004-4r9`)
+
+### Session Information
+- **Date & Time:** 2026-12-22 08:29 UTC
+- **Development Phase:** Production Deployment (GitHub Pages + Cloud Run Starter Tier)
+- **Objective:** Push the Session 18 Learning Hub, 4-per-row cards, full-page writer, custom categories, tags, and MS Word-style image resize/placement updates to `origin/main` and redeploy `abhilekh-blog-api` on Cloud Run.
+
+### Changes Performed
+- Committed & pushed 10 files to `origin/main` as **`8175917`** (`b6f966d..8175917 main -> main`).
+- Redeployed **`abhilekh-blog-api`** (revision **`abhilekh-blog-api-00004-4r9`**, `nodejs22`, `--no-build --run-upload`, `--max=1 --no-cpu-boost`, `--allow-unauthenticated`, `100%` traffic) in `arcane-vault-x52jj` (`asia-southeast1`).
+
+### Files Modified
+- `docs/ABHILEKH_CHANGELOG.md` — Logged Session 19 locally (recording deployed revision `abhilekh-blog-api-00004-4r9`).
+
+### Testing
+- **Cloud Run Status:** **PASS** — `Ready: True`, `BaseImageValidated: True`, `ConfigurationsReady: True`, `RoutesReady: True` (`latestReadyRevisionName: abhilekh-blog-api-00004-4r9`).
+- **Live `GET /api/health`:** **PASS (`200 OK`)** — `{"ok":true,"service":"abhilekh-blog-api","mode":"open-no-password","backend":"firestore","mailMode":"disabled"}`.
+- **Live `GET /api/blogs?page=1&limit=4&tag=BIM`:** **PASS (`HTTP 200`)**.
+
+### Development Status
+- Session 19 (Push & Cloud Run Deploy): **Completed & Live**
+
+---
+
+## Session 20 — Full-Width Open Writing Banner, Cleaner Copy, Symmetrical PIN Row & Black Input Text
+
+### Session Information
+- **Date & Time:** 2026-12-22 09:38 UTC
+- **Development Phase:** Phase 3 UI/UX Polish (User Requested)
+- **Objective:** Make the **Open Writing & Discussions** banner full width matching the hero above it, simplify its text, remove the subtitle beside `Blogs & Updates`, move the PIN helper note below the Name/PIN row for visual symmetry, style typed form field values in pure black (`#000000`), and remove the tags helper line.
+
+### Changes Performed
+- **`learning.html`:**
+  - Moved the **Open Writing & Discussions** banner out of `.container` into its own full-width `<section class="submit-callout submit-callout--full">` edge-to-edge under `.page-hero`.
+  - Removed the long Word-editor description paragraph and the `"Format posts like a Word document..."` icon line.
+  - Replaced copy with: `"Publish project stories, engineering insights and photographs. Explore articles and join discussions with colleagues."`
+  - Removed `"Company news, project achievements, construction milestones, employee stories, and technology insights."` beside the `Blogs & Updates` heading.
+- **`css/blog.css`:**
+  - Added `.submit-callout--full` (zero border-radius, full-width band, compact vertical padding).
+  - Added `color: #000000` for entered text in `.blog-modal .form-control`, `.blog-modal .form-select`, `.blog-modal .tags-input-wrap input`, `.comment-composer .form-control`, `.comment-inline-form .form-control`, `.word-editor-shell .ql-editor`, and `.word-fallback-surface` (keeping `#64748b` placeholders).
+- **`js/blog.js`:**
+  - Moved `"Auto-unlocked on this browser; enter this PIN on another browser or device."` out of the right `col-md-6` column into a separate full-width `pinNote` directly beneath `nameRow` (toggled with `nameRow` in `setMode()`), keeping `Your Name *` and `Set Edit / Delete PIN *` perfectly symmetrical.
+  - Removed `"Press Enter or comma to add up to 10 tags (e.g. BIM, Guwahati, Structural, Safety)."` below the tags input.
+
+### Files Modified
+- `learning.html`, `css/blog.css`, `js/blog.js`, `docs/ABHILEKH_CHANGELOG.md`.
+
+### Testing
+- **Static Checks:** `node --check js/blog.js` & `learning.html` HTML balance check (`HTML_BALANCE_OK`) — **PASS**.
+- **Browser QA:** Not re-run for Session 20 minor copy/CSS refinements.
+
+### Pending Work
+- Awaiting user permission to commit & push to `origin/main` and redeploy `abhilekh-blog-api` on Cloud Run.
+
+### Development Status
+- Session 20: **Completed locally** (awaiting push & Cloud Run redeploy approval)
+
+
+
 
 

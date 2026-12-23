@@ -1032,5 +1032,63 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 - **Push / Deploy:** Local only — awaiting user permission to push to GitHub and redeploy Cloud Run.
 
 ### Development Status
-- Session 27: **Completed locally** (awaiting push & Cloud Run redeploy approval)
+- Session 27: **Completed & Live (`c5fc239`, `abhilekh-blog-api-00008-67b`)**
+
+---
+
+## Session 28 — Update Embedded Microsoft Form on Suggestions Page
+
+### Session Information
+- **Date & Time:** 2026-12-23 05:34 UTC
+- **Development Phase:** Content & Embed Update (User Requested)
+- **Objective:** Replace the embedded Microsoft Form on `suggestions.html` with the newly provided `forms.cloud.microsoft` ResponsePage iframe URL and keep the fullscreen/fallback links in sync.
+
+### Changes Performed
+- **`suggestions.html`:**
+  - Updated the embedded `<iframe>` `src` to `https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=1sNLFFdG9ky28JAc3rNzp-OWxepqlD1Anf211N4yygZUMkVJN0ZKOFRMWUdaVUxYWTRVUVpWSUdYOS4u&embed=true` (HTML-escaped `&amp;`), keeping responsive `.suggestion-iframe` sizing (`width: 100%; height: clamp(760px, 85vh, 1080px)`), `border: none; max-width: 100%; max-height: 100vh;`, `allowfullscreen`, `title`, and `referrerpolicy`.
+  - Updated both the **Open Fullscreen** button and fallback info link to the matching `forms.cloud.microsoft` URL.
+
+### Files Modified
+- `suggestions.html`, `docs/ABHILEKH_CHANGELOG.md`.
+
+### Testing
+- **HTML Balance Check:** `suggestions.html` — verified after edit.
+- **Push / Deploy:** Local only — awaiting user permission to commit & push to GitHub (and redeploy Cloud Run if serving static pages from Cloud Run).
+
+### Development Status
+- Session 28: **Completed locally** (awaiting push approval)
+
+---
+
+## Session 29 — Remove Hardcoded Homepage Learnings & Add 5-Card Auto-Rotating Random Newsroom Row
+
+### Session Information
+- **Date & Time:** 2026-12-23 05:45 UTC
+- **Development Phase:** Phase 3 Homepage Modernization (User Requested)
+- **Objective:** Remove the hardcoded "Best Practices & Updates / Learnings From the Projects" heading and 4 dummy cards on `index.html`, keep "Live From Newsroom / Latest Published Blogs & Updates" pulling live published posts from the blog API, display 5 compact cards in one row on desktop (unique first, repeating randomly when fewer than 5 exist), and auto-rotate randomly every 3.5 seconds.
+
+### Changes Performed
+- **`index.html`:**
+  - Removed the hardcoded eyebrow/heading/paragraph/CTA block and all 4 placeholder `Case Study Slot` / `Project Name` cards inside `#blog`.
+  - Kept `<section id="blog" class="section-block learnings-section">` containing the live `[data-blog-home-preview]` mount with a subtle loading spinner.
+- **`js/blog.js`:**
+  - Added `shuffleCopy()`, `pickHomeNewsroomBatch()`, and `buildHomeNewsroomCard()`.
+  - Upgraded `initHomePreview()` to fetch up to 50 published blogs (`/api/blogs?limit=50&page=1`), show **5 unique random blogs** on desktop (when `>=5` exist) or include every unique blog first and repeat randomly to fill all 5 slots (when `<5` exist), and auto-rotate every **3.5 seconds** with smooth CSS fade (`is-swapping`).
+  - Added hover/focus pause, `document.hidden` pause, `prefers-reduced-motion` respect, clean empty/offline fallback states, and cross-origin-safe `Write a Blog` / `View All Blogs` links for GitHub Pages, Cloud Run, and `file://`.
+- **`css/blog.css`:**
+  - Added `.home-newsroom-grid` responsive CSS (`5` columns `>=1200px`, `4` columns `992px–1199px` hiding 5th slot cleanly, `2` columns tablet, `1` column mobile), compact card typography/padding, and `opacity` swap transition.
+- **`sitemap.html`:**
+  - Updated `#blog` label from `Learnings From the Projects` to `Latest Published Blogs & Updates`.
+
+### Files Modified
+- `index.html`, `js/blog.js`, `css/blog.css`, `sitemap.html`, `docs/ABHILEKH_CHANGELOG.md`.
+
+### Testing
+- **Syntax Check:** `node --check js/blog.js` — **PASS**.
+- **HTML Balance Check:** `index.html`, `sitemap.html`, `suggestions.html` (`ALL_HTML_BALANCE_OK`) — **PASS**.
+- **Automated Tests:** `npm test` — **PASS (11/11 subtests, 0 failed)**.
+- **Push / Deploy:** Local only — awaiting user permission to commit & push Sessions 28–29 to GitHub and redeploy Cloud Run.
+
+### Development Status
+- Session 29: **Completed locally** (awaiting push & deploy approval)
 

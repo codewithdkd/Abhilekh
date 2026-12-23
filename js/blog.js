@@ -1927,27 +1927,162 @@
     }
   }
 
+  function shuffleCopy(list) {
+    const arr = list.slice();
+    for (let i = arr.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
+  function pickHomeNewsroomBatch(pool, slotCount, prevKey = "") {
+    if (!pool.length) return [];
+    const buildOnce = () => {
+      if (pool.length >= slotCount) {
+        return shuffleCopy(pool).slice(0, slotCount);
+      }
+      // Fewer than slotCount unique blogs: show every unique blog first, then repeat randomly to fill row
+      const out = shuffleCopy(pool);
+      while (out.length < slotCount) {
+        const refill = shuffleCopy(pool);
+        for (const item of refill) {
+          if (out.length >= slotCount) break;
+          out.push(item);
+        }
+      }
+      return out;
+    };
+
+    let picked = buildOnce();
+    if (pool.length > 1 && prevKey) {
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const key = picked.map((b) => b.blog_id || b.slug).join("|");
+        if (key !== prevKey) break;
+        picked = buildOnce();
+      }
+    }
+    return picked;
+  }
+
+  function buildHomeNewsroomCard(item) {
+    const href = articleHref(item.slug, true);
+    return el("article", { className: "blog-card" }, [
+      el("a", { href, className: "text-decoration-none" }, [makeCardMedia(item.cover_image_url, item.title)]),
+      el("div", { className: "blog-card-body" }, [
+        el("span", { className: "blog-cat-badge", text: item.category || "Updates" }),
+        el("h3", { className: "blog-card-title" }, [el("a", { href, text: item.title })]),
+        el("p", { className: "blog-card-excerpt", text: item.excerpt || "" }),
+        el("div", { className: "blog-meta-row mb-2" }, [
+          el("span", {}, [el("i", { className: "fas fa-user me-1", "aria-hidden": "true" }), item.author_name || "Abhilekh Team"]),
+          el("span", {}, [el("i", { className: "far fa-calendar-alt me-1", "aria-hidden": "true" }), formatDate(item.published_at)])
+        ]),
+        el("div", { className: "blog-card-foot" }, [
+          el("a", { href, className: "btn btn-soft btn-sm" }, ["Read More ", el("i", { className: "fas fa-arrow-right", "aria-hidden": "true" })])
+        ])
+      ])
+    ]);
+  }
+
   async function initHomePreview(rootEl) {
+    const SLOT_COUNT = 5;
+    const ROTATE_MS = 3500;
+    const listingUrl =
+      location.protocol === "file:"
+        ? "learning/blogs.html"
+        : API_BASE && !location.origin.startsWith(API_BASE)
+          ? `${API_BASE}/learning/blogs`
+          : "/learning/blogs";
+    const submitUrl = `${listingUrl}?action=submit`;
+    const headerRow = el("div", { className: "d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3" }, [
+      el("div", {}, [
+        el("span", { className: "section-eyebrow mb-1", text: "Live From Newsroom" }),
+        el("h2", { className: "h3 mb-0", text: "Latest Published Blogs & Updates" })
+      ]),
+      el("div", { className: "d-flex flex-wrap align-items-center gap-2" }, [
+        el("a", { href: submitUrl, className: "btn btn-primary btn-sm" }, [
+          el("i", { className: "fas fa-pen-nib", "aria-hidden": "true" }),
+          " Write a Blog"
+        ]),
+        el("a", { href: listingUrl, className: "btn btn-soft btn-sm" }, [
+          "View All Blogs ",
+          el("i", { className: "fas fa-arrow-right", "aria-hidden": "true" })
+        ])
+      ])
+    ]);
+
     try {
-      const data = await apiGet("/api/blogs?limit=4&page=1");
-      if (!data.items || !data.items.length) return;
+      const data = await apiGet("/api/blogs?limit=50&page=1");
+      const pool = Array.isArray(data.items) ? data.items : [];
+      if (!pool.length) {
+        rootEl.replaceChildren(
+          headerRow,
+          el("div", { className: "dir-state bg-white border rounded-3 py-4" }, [
+            el("p", { className: "small text-muted mb-0", text: "No published blogs yet. Be the first to share a project story or insight." })
+          ])
+        );
+        return;
+      }
+
+      const gridEl = el("div", { className: "home-newsroom-grid", "aria-live": "off" });
+      let currentKey = "";
+      let paused = false;
+      let timerId = null;
+
+      const renderBatch = (animate) => {
+        const batch = pickHomeNewsroomBatch(pool, SLOT_COUNT, currentKey);
+        currentKey = batch.map((b) => b.blog_id || b.slug).join("|");
+        if (!animate) {
+          gridEl.replaceChildren(...batch.map(buildHomeNewsroomCard));
+          return;
+        }
+        gridEl.classList.add("is-swapping");
+        window.setTimeout(() => {
+          gridEl.replaceChildren(...batch.map(buildHomeNewsroomCard));
+          gridEl.classList.remove("is-swapping");
+        }, 210);
+      };
+
+      renderBatch(false);
+      rootEl.replaceChildren(headerRow, gridEl);
+
+      const prefersReduced =
+        typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      // Rotate cards randomly every 3.5s whenever more than 1 unique blog exists
+      if (!prefersReduced && pool.length > 1) {
+        const stop = () => {
+          if (timerId) {
+            window.clearInterval(timerId);
+            timerId = null;
+          }
+        };
+        const start = () => {
+          stop();
+          timerId = window.setInterval(() => {
+            if (!paused && !document.hidden) renderBatch(true);
+          }, ROTATE_MS);
+        };
+
+        gridEl.addEventListener("mouseenter", () => { paused = true; });
+        gridEl.addEventListener("mouseleave", () => { paused = false; });
+        gridEl.addEventListener("focusin", () => { paused = true; });
+        gridEl.addEventListener("focusout", () => { paused = false; });
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden) stop();
+          else start();
+        });
+        start();
+      }
+    } catch {
       rootEl.replaceChildren(
-        el("div", { className: "mt-5 pt-4 border-top" }, [
-          el("div", { className: "d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" }, [
-            el("div", {}, [
-              el("span", { className: "section-eyebrow mb-1", text: "Live From Newsroom" }),
-              el("h3", { className: "h4 mb-0", text: "Latest Published Blogs & Updates" })
-            ]),
-            el("a", { href: "/learning/blogs", className: "btn btn-soft btn-sm" }, [
-              "View All Blogs ",
-              el("i", { className: "fas fa-arrow-right", "aria-hidden": "true" })
-            ])
-          ]),
-          el("div", { className: "row g-3" }, data.items.map((item) => buildBlogCard(item, true)))
+        headerRow,
+        el("div", { className: "dir-state bg-white border rounded-3 py-4" }, [
+          el("p", { className: "small text-muted mb-0", text: "Unable to load published blogs right now. Open Blogs & Updates to browse the archive." })
         ])
       );
-    } catch {
-      // Keep existing homepage Learning cards silently intact
     }
   }
 

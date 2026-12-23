@@ -76,7 +76,7 @@
     </header>
 
     <main id="main-content">
-        <section class="page-hero page-hero--commercial">
+        <section class="page-hero page-hero--commercial" style="padding: clamp(1.1rem, 2.4vw, 1.75rem) 0;">
             <div class="container">
                 <nav aria-label="Breadcrumb">
                     <ol class="ak-breadcrumb">
@@ -85,45 +85,57 @@
                         <li aria-current="page">Commercial</li>
                     </ol>
                 </nav>
-                <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
-                    <h1 class="mb-0">Commercial</h1>
-                    <span class="status-pill status-pill--wip">Onboarding</span>
-                </div>
+                <h1 class="mb-2">Commercial</h1>
                 <p class="page-hero-lead">Sustainable spaces and innovative designs for offices, IT parks, and campuses that boost productivity and reshape urban landscapes for modern businesses.</p>
             </div>
         </section>
-
-        <section class="section-block">
+        <section class="section-block" style="padding-top: clamp(2.1rem, 3.85vw, 3.325rem);">
             <div class="container">
+                <div class="row g-4 align-items-start mb-5">
+                    <div class="col-12">
+                        <span class="section-eyebrow"><i class="fas fa-city" aria-hidden="true"></i> Sector Overview</span>
+                        <h2 class="section-title">Shaping Modern Commercial &amp; IT Infrastructure</h2>
+                        <p class="mb-0" style="text-align: justify;">
+                            Shapoorji Pallonji &amp; Company Limited (SP E&amp;C) has delivered some of India&apos;s most prominent Grade-A commercial complexes, IT parks, SEZs, and corporate campuses. Its landmark commercial portfolio includes Skyview Corporate Park in Gurugram, Peninsula Business Park in Mumbai, Reliance Corporate IT Park in Navi Mumbai, DLF IT Park, RMZ Ecoworld and NorthGate Office Park in Bengaluru, as well as technology campuses for TCS, Oracle, Intel, and HCL Technologies. Combining high-performance structural engineering, green building certifications, and modular MEP systems, SP E&amp;C builds future-ready workplaces that support enterprise scale and urban sustainability.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Project Search Toolbar -->
+                <div class="dir-shell mb-4">
+                    <div class="dir-toolbar border-bottom-0">
+                        <div class="row g-3 align-items-end">
+                            <div class="col-md-8 col-lg-6">
+                                <label for="projectSearchInput" class="dir-label">Filter Commercial Projects</label>
+                                <div class="dir-search-wrap">
+                                    <i class="fas fa-search" aria-hidden="true"></i>
+                                    <input type="search" id="projectSearchInput" class="form-control dir-control" placeholder="Search by commercial complex, IT park, city, or scope..." data-project-search>
+                                </div>
+                            </div>
+                            <div class="col-md-4 col-lg-6 text-md-end">
+                                <span class="small fw-semibold text-muted" data-project-count aria-live="polite">0 projects</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="onboarding-card">
                     <div class="row g-4 align-items-center">
                         <div class="col-lg-8">
-                            <span class="section-eyebrow"><i class="fas fa-city" aria-hidden="true"></i> Repository Status</span>
-                            <h2 class="section-title mb-2">Commercial Directory Is Being Prepared</h2>
-                            <p class="mb-0">
-                                Project records, drawings, and technical references for the <strong>Commercial</strong> business segment are currently being curated and verified by the Design &amp; Build team. In the meantime, you can explore the live <strong>Aviation</strong> repository or nominate project files to prioritize.
+                            <span class="section-eyebrow"><i class="fas fa-hourglass-half" aria-hidden="true"></i> Projects Yet to Be Added</span>
+                            <h2 class="section-title mb-2">Project List and Directory Is Being Prepared</h2>
+                            <p class="mb-0" style="text-align: justify;">
+                                Projects, drawings, and technical repositories for the <strong>Commercial</strong> business segment are yet to be added and are currently being curated by the Design &amp; Build team. In the meantime, you can explore the live <strong>Aviation</strong> projects or suggest project files to prioritize.
                             </p>
                         </div>
                         <div class="col-lg-4 d-flex flex-wrap gap-2 justify-content-lg-end">
-                            <a href="Guwahati Airport.html" class="btn btn-primary"><i class="fas fa-folder-open" aria-hidden="true"></i> Explore Live Docs</a>
+                            <a href="aviation.html" class="btn btn-primary"><i class="fas fa-plane-departure" aria-hidden="true"></i> Explore Live Projects</a>
                             <a href="suggestions.html" class="btn btn-soft"><i class="fas fa-upload" aria-hidden="true"></i> Suggest Project Files</a>
                         </div>
                     </div>
 
-                    <hr class="my-4">
-                    <h3 class="h6 text-uppercase text-muted mb-2" style="letter-spacing: 0.06em;">Planned Document Taxonomy</h3>
-                    <div class="taxonomy-grid">
-                        <div class="taxonomy-item"><i class="fas fa-folder" aria-hidden="true"></i><span>Architectural Drawings</span></div>
-                        <div class="taxonomy-item"><i class="fas fa-folder" aria-hidden="true"></i><span>MEP & HVAC Specs</span></div>
-                        <div class="taxonomy-item"><i class="fas fa-folder" aria-hidden="true"></i><span>LEED & Sustainability</span></div>
-                        <div class="taxonomy-item"><i class="fas fa-folder" aria-hidden="true"></i><span>BOQ & Tenders</span></div>
-                        <div class="taxonomy-item"><i class="fas fa-folder" aria-hidden="true"></i><span>Structural Systems</span></div>
-                        <div class="taxonomy-item"><i class="fas fa-folder" aria-hidden="true"></i><span>Lessons Learned</span></div>
-                    </div>
-
                     <div class="mt-4 d-flex flex-wrap gap-2">
                         <a href="index.html#sectors" class="btn btn-outline-primary btn-sm"><i class="fas fa-arrow-left" aria-hidden="true"></i> All Business Segments</a>
-                        <a href="aviation.html" class="btn btn-soft btn-sm">View Aviation Sector</a>
                     </div>
                 </div>
             </div>

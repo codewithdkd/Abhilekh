@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <title>Media Gallery - LGBIA Guwahati Terminal 2 | Abhilekh</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Photo and video gallery for Lokpriya Gopinath Bordoloi International Airport (LGBI) Terminal 2, Guwahati — featuring Bamboo Orchids architecture, Sky Forest, construction milestones, and inauguration.">
+    <meta name="keywords" content="Guwahati Airport Gallery, LGBIA Terminal 2 Photos, Guwahati Airport Videos, Bamboo Orchids, Shapoorji Pallonji, Abhilekh">
+    <meta name="author" content="Shapoorji Pallonji & Company Limited · Abhilekh D&B">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="https://codewithdkd.github.io/Abhilekh/guwahati-gallery.html">
+
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230072b7'/%3E%3Cpath d='M7 23h18a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-7l-2-3H7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2Z' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.15.4/css/all.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+
+    <link href="css/bootstrap.min.css" rel="stylesheet">
+    <link href="css/style.css" rel="stylesheet">
+
+    <style>
+        .gallery-toolbar {
+            background: var(--ak-surface);
+            border: 1px solid var(--ak-border);
+            border-radius: var(--ak-radius-lg);
+            padding: 1rem 1.25rem;
+            box-shadow: var(--ak-shadow-xs);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+        }
+
+        .gallery-filter-group {
+            display: inline-flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+            background: var(--ak-bg);
+            padding: 0.3rem;
+            border-radius: var(--ak-radius-md);
+            border: 1px solid var(--ak-border);
+        }
+
+        .gallery-filter-btn {
+            border: 0;
+            background: transparent;
+            color: var(--ak-text-secondary);
+            font-size: 0.875rem;
+            font-weight: 600;
+            padding: 0.45rem 0.9rem;
+            border-radius: var(--ak-radius-sm);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            cursor: pointer;
+            transition: background var(--ak-t-fast) var(--ak-ease), color var(--ak-t-fast) var(--ak-ease), box-shadow var(--ak-t-fast) var(--ak-ease);
+        }
+
+        .gallery-filter-btn:hover {
+            color: var(--ak-primary);
+            background: rgba(255, 255, 255, 0.7);
+        }
+
+        .gallery-filter-btn.is-active {
+            background: var(--ak-primary);
+            color: #ffffff;
+            box-shadow: var(--ak-shadow-xs);
+        }
+
+        .gallery-count-badge {
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 0.1rem 0.45rem;
+            border-radius: var(--ak-radius-pill);
+            background: rgba(15, 23, 42, 0.08);
+            color: inherit;
+        }
+
+        .gallery-filter-btn.is-active .gallery-count-badge {
+            background: rgba(255, 255, 255, 0.22);
+            color: #ffffff;
+        }
+
+        .gallery-search-wrap {
+            position: relative;
+            flex: 1 1 240px;
+            max-width: 340px;
+        }
+
+        .gallery-search-wrap i {
+            position: absolute;
+            left: 0.85rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--ak-text-muted);
+            pointer-events: none;
+        }
+
+        .gallery-search-input {
+            width: 100%;
+            padding: 0.5rem 0.9rem 0.5rem 2.3rem;
+            font-size: 0.875rem;
+            border: 1px solid var(--ak-border);
+            border-radius: var(--ak-radius-sm);
+            background: var(--ak-bg);
+            color: var(--ak-text);
+            transition: border-color var(--ak-t-fast) var(--ak-ease), box-shadow var(--ak-t-fast) var(--ak-ease);
+        }
+
+        .gallery-search-input:focus {
+            outline: none;
+            background: #ffffff;
+            border-color: var(--ak-primary);
+            box-shadow: 0 0 0 3px var(--ak-primary-ring);
+        }
+
+        .gallery-sync-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            font-size: 0.8125rem;
+            color: var(--ak-text-muted);
+            margin-top: 0.75rem;
+            padding-inline: 0.25rem;
+        }
+
+        .gallery-card {
+            background: var(--ak-surface);
+            border: 1px solid var(--ak-border);
+            border-radius: var(--ak-radius-md);
+            overflow: hidden;
+            box-shadow: var(--ak-shadow-xs);
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            transition: transform var(--ak-t-base) var(--ak-ease), box-shadow var(--ak-t-base) var(--ak-ease), border-color var(--ak-t-fast) var(--ak-ease);
+        }
+
+        .gallery-card:hover,
+        .gallery-card:focus-visible {
+            transform: translateY(-4px);
+            box-shadow: var(--ak-shadow-md);
+            border-color: rgba(0, 114, 183, 0.35);
+            outline: none;
+        }
+
+        .gallery-card-media {
+            position: relative;
+            aspect-ratio: 16 / 10;
+            background: var(--ak-navy);
+            overflow: hidden;
+        }
+
+        .gallery-card-media img,
+        .gallery-card-media video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            transition: transform 420ms var(--ak-ease);
+        }
+
+        .gallery-card:hover .gallery-card-media img,
+        .gallery-card:hover .gallery-card-media video {
+            transform: scale(1.04);
+        }
+
+        .gallery-type-pill {
+            position: absolute;
+            top: 0.75rem;
+            left: 0.75rem;
+            z-index: 2;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.25rem 0.6rem;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+            border-radius: var(--ak-radius-pill);
+            backdrop-filter: blur(6px);
+            color: #ffffff;
+        }
+
+        .gallery-type-pill--image {
+            background: rgba(15, 36, 48, 0.72);
+        }
+
+        .gallery-type-pill--video {
+            background: rgba(0, 114, 183, 0.88);
+        }
+
+        .gallery-zoom-hint {
+            position: absolute;
+            right: 0.75rem;
+            bottom: 0.75rem;
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            background: rgba(15, 23, 42, 0.68);
+            color: #ffffff;
+            display: grid;
+            place-items: center;
+            font-size: 0.8rem;
+            opacity: 0;
+            transform: translateY(4px);
+            transition: opacity var(--ak-t-fast) var(--ak-ease), transform var(--ak-t-fast) var(--ak-ease);
+        }
+
+        .gallery-card:hover .gallery-zoom-hint {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .gallery-play-badge {
+            position: absolute;
+            inset: 0;
+            margin: auto;
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            background: rgba(0, 114, 183, 0.9);
+            color: #ffffff;
+            display: grid;
+            place-items: center;
+            font-size: 1.15rem;
+            padding-left: 3px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+            transition: transform var(--ak-t-fast) var(--ak-ease), background var(--ak-t-fast) var(--ak-ease);
+        }
+
+        .gallery-card:hover .gallery-play-badge {
+            transform: scale(1.08);
+            background: var(--ak-primary-hover);
+        }
+
+        .gallery-card-body {
+            padding: 1rem 1.15rem 1.15rem;
+            display: flex;
+            flex-direction: column;
+            flex: 1 1 auto;
+        }
+
+        .gallery-card-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            margin-bottom: 0.45rem;
+        }
+
+        .gallery-cat-chip {
+            display: inline-block;
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: var(--ak-primary-dark);
+            background: var(--ak-primary-soft);
+            padding: 0.18rem 0.55rem;
+            border-radius: var(--ak-radius-pill);
+        }
+
+        .gallery-card-title {
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--ak-text);
+            margin-bottom: 0.35rem;
+            line-height: 1.35;
+        }
+
+        .gallery-card-caption {
+            font-size: 0.84rem;
+            color: var(--ak-text-muted);
+            margin-bottom: 0;
+            line-height: 1.5;
+        }
+
+        /* Lightbox Dialog */
+        dialog.ak-lightbox {
+            border: 0;
+            padding: 0;
+            margin: auto;
+            max-width: min(94vw, 1080px);
+            width: 100%;
+            max-height: 92vh;
+            background: #0b1822;
+            color: #ffffff;
+            border-radius: var(--ak-radius-lg);
+            box-shadow: 0 25px 65px rgba(0, 0, 0, 0.55);
+            overflow: hidden;
+        }
+
+        dialog.ak-lightbox::backdrop {
+            background: rgba(9, 18, 26, 0.84);
+            backdrop-filter: blur(5px);
+        }
+
+        .ak-lightbox-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            padding: 0.85rem 1.25rem;
+            background: rgba(255, 255, 255, 0.04);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .ak-lightbox-stage {
+            position: relative;
+            background: #060e14;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 280px;
+            max-height: 68vh;
+            padding: 0.75rem;
+        }
+
+        .ak-lightbox-stage .lightbox-media {
+            max-width: 100%;
+            max-height: 65vh;
+            border-radius: var(--ak-radius-sm);
+            object-fit: contain;
+        }
+
+        .ak-lightbox-nav {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            background: rgba(15, 36, 48, 0.72);
+            color: #ffffff;
+            display: grid;
+            place-items: center;
+            cursor: pointer;
+            transition: background var(--ak-t-fast) var(--ak-ease);
+        }
+
+        .ak-lightbox-nav:hover:not(:disabled) {
+            background: var(--ak-primary);
+            border-color: var(--ak-primary);
+        }
+
+        .ak-lightbox-nav:disabled {
+            opacity: 0.35;
+            cursor: not-allowed;
+        }
+
+        .ak-lightbox-prev { left: 0.85rem; }
+        .ak-lightbox-next { right: 0.85rem; }
+
+        .ak-lightbox-foot {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding: 0.9rem 1.25rem;
+            background: rgba(255, 255, 255, 0.04);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+    </style>
+</head>
+
+<body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <div id="spinner" class="show bg-white position-fixed w-100 h-100 top-0 start-0 d-flex align-items-center justify-content-center">
+        <div class="spinner-border text-primary" style="width: 2.5rem; height: 2.5rem;" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+    </div>
+
+    <header class="site-header">
+        <nav class="navbar navbar-expand-lg px-3 px-lg-5" aria-label="Primary navigation">
+            <div class="container-fluid px-0">
+                <a href="index.html" class="brand-mark text-decoration-none">
+                    <span class="brand-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
+                            <path d="M8 13h8M8 17h5"/>
+                        </svg>
+                    </span>
+                    <span class="brand-text-wrap">
+                        <span class="brand-title">ABHILEKH <span class="brand-beta">Beta</span></span>
+                        <span class="brand-sub">Design &amp; Build · SPCL</span>
+                    </span>
+                </a>
+
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="fas fa-bars" aria-hidden="true"></span>
+                </button>
+
+                <div class="collapse navbar-collapse" id="navbarCollapse">
+                    <div class="navbar-nav ms-auto align-items-lg-center gap-lg-1 my-3 my-lg-0">
+                        <a href="index.html" class="nav-item nav-link">Home</a>
+                        <a href="index.html#about" class="nav-item nav-link">About</a>
+                        <a href="learning.html" class="nav-item nav-link">Learnings</a>
+                        <div class="nav-item dropdown">
+                            <a href="#" class="nav-link dropdown-toggle active" id="projectsDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">Projects</a>
+                            <div class="dropdown-menu dropdown-menu-end" aria-labelledby="projectsDropdown">
+                                <a href="aviation.html" class="dropdown-item" aria-current="page"><span>Aviation</span></a>
+                                <a href="commercial.html" class="dropdown-item"><span>Commercial</span></a>
+                                <a href="healthcare.html" class="dropdown-item"><span>Healthcare &amp; Hospitality</span></a>
+                                <a href="institutional.html" class="dropdown-item"><span>Institutional</span></a>
+                                <a href="Residential.html" class="dropdown-item"><span>Residential</span></a>
+                                <a href="sports.html" class="dropdown-item"><span>Sports Facilities</span></a>
+                            </div>
+                        </div>
+                        <a href="suggestions.html" class="nav-item nav-link">Suggestions</a>
+                    </div>
+                    <button type="button" class="header-search-btn ms-lg-3" data-open-search aria-label="Search Abhilekh">
+                        <i class="fas fa-search" aria-hidden="true"></i>
+                        <span>Search</span>
+                        <span class="kbd-hint d-none d-xl-inline">Ctrl K</span>
+                    </button>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main id="main-content">
+        <section class="page-hero page-hero--guwahati-about" style="padding: clamp(1.25rem, 2.6vw, 2rem) 0;">
+            <div class="container">
+                <nav aria-label="Breadcrumb">
+                    <ol class="ak-breadcrumb">
+                        <li><a href="index.html">Home</a></li>
+                        <li><a href="index.html#sectors">Projects</a></li>
+                        <li><a href="aviation.html">Aviation</a></li>
+                        <li><a href="guwahati-about.html">Terminal 2 - LGBIA Guwahati</a></li>
+                        <li aria-current="page">Gallery</li>
+                    </ol>
+                </nav>
+                <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
+                    <h1 class="mb-0">Guwahati Airport (LGBI) &ndash; Media Gallery</h1>
+                    <span class="status-pill status-pill--live">Photos &amp; Videos</span>
+                </div>
+                <p class="page-hero-lead mb-3">Visual showcase of Terminal 2 (&ldquo;Bamboo Orchids&rdquo;), construction milestones, Sky Forest, and site walkthroughs.</p>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="guwahati-about.html" class="btn btn-primary btn-sm">
+                        <i class="fas fa-book-open" aria-hidden="true"></i> Project Story
+                    </a>
+                    <a href="Guwahati Airport.html" class="btn btn-outline-light btn-sm">
+                        <i class="fas fa-folder-open" aria-hidden="true"></i> Browse Documents
+                    </a>
+                    <a href="aviation.html" class="btn btn-soft btn-sm">
+                        <i class="fas fa-arrow-left" aria-hidden="true"></i> Back to Aviation
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <section class="section-block" style="padding-top: clamp(1.75rem, 3.2vw, 2.75rem);">
+            <div class="container">
+                <!-- Filter & Search Toolbar -->
+                <div class="gallery-toolbar">
+                    <div class="gallery-filter-group" role="group" aria-label="Filter media by type">
+                        <button type="button" class="gallery-filter-btn is-active" data-gallery-filter="all" aria-pressed="true">
+                            <i class="fas fa-th-large" aria-hidden="true"></i>
+                            <span>All Media</span>
+                            <span class="gallery-count-badge" id="countAll">0</span>
+                        </button>
+                        <button type="button" class="gallery-filter-btn" data-gallery-filter="image" aria-pressed="false">
+                            <i class="fas fa-image" aria-hidden="true"></i>
+                            <span>Images</span>
+                            <span class="gallery-count-badge" id="countImages">0</span>
+                        </button>
+                        <button type="button" class="gallery-filter-btn" data-gallery-filter="video" aria-pressed="false">
+                            <i class="fas fa-video" aria-hidden="true"></i>
+                            <span>Videos</span>
+                            <span class="gallery-count-badge" id="countVideos">0</span>
+                        </button>
+                    </div>
+
+                    <div class="gallery-search-wrap">
+                        <i class="fas fa-search" aria-hidden="true"></i>
+                        <input type="search" id="gallerySearchInput" class="gallery-search-input" placeholder="Search photos or videos..." aria-label="Search gallery media">
+                    </div>
+                </div>
+
+                <div class="gallery-sync-bar">
+                    <span id="gallerySyncStatus"><i class="fas fa-sync-alt fa-spin text-primary" aria-hidden="true"></i> Checking GitHub media folders...</span>
+                    <span>Click any photo or video to view in full screen</span>
+                </div>
+
+                <!-- Media Grid -->
+                <div id="galleryGrid" class="row g-4 mt-1"></div>
+
+                <!-- Empty State -->
+                <div id="galleryEmpty" class="dir-state d-none mt-4 bg-white border rounded-3">
+                    <div class="dir-state-icon"><i class="fas fa-photo-video" aria-hidden="true"></i></div>
+                    <h2 class="h6 mb-1" id="galleryEmptyTitle">No matching media found</h2>
+                    <p class="small text-muted mb-0" id="galleryEmptyDesc">Try clearing your search or switching between All, Images, and Videos.</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Lightbox Modal -->
+    <dialog id="galleryLightbox" class="ak-lightbox" aria-labelledby="lightboxTitle">
+        <div class="ak-lightbox-head">
+            <div class="d-flex align-items-center gap-2 min-width-0">
+                <span class="badge bg-primary" id="lightboxCounter">1 / 1</span>
+                <h2 class="h6 text-white mb-0 text-truncate" id="lightboxTitle">Media Preview</h2>
+            </div>
+            <button type="button" id="lightboxClose" class="btn btn-sm btn-outline-light" aria-label="Close preview">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <div class="ak-lightbox-stage">
+            <button type="button" id="lightboxPrev" class="ak-lightbox-nav ak-lightbox-prev" aria-label="Previous item">
+                <i class="fas fa-chevron-left" aria-hidden="true"></i>
+            </button>
+            <div id="lightboxStage" class="d-flex align-items-center justify-content-center w-100"></div>
+            <button type="button" id="lightboxNext" class="ak-lightbox-nav ak-lightbox-next" aria-label="Next item">
+                <i class="fas fa-chevron-right" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <div class="ak-lightbox-foot">
+            <p class="small text-white-50 mb-0" id="lightboxMeta"></p>
+            <a id="lightboxDownload" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary">
+                <i class="fas fa-external-link-alt" aria-hidden="true"></i> Open Original
+            </a>
+        </div>
+    </dialog>
+
+    <footer class="site-footer">
+        <div class="container">
+            <div class="row g-4 align-items-start justify-content-between">
+                <div class="col-lg-6">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <span class="brand-icon" aria-hidden="true">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
+                                <path d="M8 13h8M8 17h5"/>
+                            </svg>
+                        </span>
+                        <span class="h4 text-white mb-0">Abhilekh</span>
+                    </div>
+                    <p class="mb-0" style="max-width: 480px;">Connecting experience and knowledge to support collaboration across Shapoorji Pallonji Design &amp; Build.</p>
+                </div>
+
+                <div class="col-6 col-md-4 col-lg-3">
+                    <h5>Quick Links</h5>
+                    <ul class="footer-links">
+                        <li><a href="sitemap.html"><i class="fas fa-sitemap fa-xs" aria-hidden="true"></i> Site Map</a></li>
+                        <li><a href="Inprogress.html">Upcoming Rollouts</a></li>
+                    </ul>
+                </div>
+
+                <div class="col-6 col-md-4 col-lg-3">
+                    <h5>Contribute</h5>
+                    <ul class="footer-links">
+                        <li><a href="suggestions.html">Suggestions Form</a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <div class="row g-2 align-items-center">
+                    <div class="col-md-6 text-center text-md-start">&copy; <span data-current-year>2026</span> <a href="index.html">Abhilekh</a>, Design &amp; Build</div>
+                    <div class="col-md-6 text-center text-md-end">Designed by Deepak &amp; Mayank.</div>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <a href="#main-content" class="btn btn-primary btn-lg-square back-to-top" aria-label="Back to top"><i class="fas fa-arrow-up" aria-hidden="true"></i></a>
+
+    <script>
+        window.ABHILEKH_GALLERY_CONFIG = {
+            repo: "codewithdkd/Abhilekh",
+            branch: "main",
+            imagesFolder: "media/guwahati/images",
+            videosFolder: "media/guwahati/videos",
+            manifestUrl: "media/guwahati/manifest.json",
+            fallbackItems: [
+                {
+                    id: "guwahati-exterior",
+                    type: "image",
+                    title: "Terminal 2 Exterior View",
+                    caption: "New Integrated Terminal Building at Lokpriya Gopinath Bordoloi International Airport, Guwahati.",
+                    category: "Architecture",
+                    src: "img/guwahati-airport-terminal-exterior.jpg",
+                    ext: "JPG"
+                },
+                {
+                    id: "guwahati-bamboo-orchid",
+                    type: "image",
+                    title: "Bamboo Orchids Interior & Columns",
+                    caption: "57 orchid-inspired columns crafted with ~140 metric tonnes of locally sourced bamboo.",
+                    category: "Interior Design",
+                    src: "img/guwahati-airport-bamboo-orchid-architecture.jpg",
+                    ext: "JPG"
+                },
+                {
+                    id: "guwahati-inauguration",
+                    type: "image",
+                    title: "Terminal 2 Inauguration",
+                    caption: "Inauguration of Terminal 2 at LGBIA Guwahati on 20 December 2025.",
+                    category: "Milestone",
+                    src: "img/guwahati-airport-terminal-inauguration.jpg",
+                    ext: "JPG"
+                },
+                {
+                    id: "guwahati-construction",
+                    type: "image",
+                    title: "Construction Progress by Shapoorji Pallonji",
+                    caption: "Structural and roofing execution of the New Integrated Terminal Building.",
+                    category: "Construction",
+                    src: "img/guwahati-airport-construction-progress.jpg",
+                    ext: "JPG"
+                },
+                {
+                    id: "guwahati-aerial",
+                    type: "image",
+                    title: "Guwahati Airport Terminal Overview",
+                    caption: "13.1 million passengers per annum gateway to Northeast India.",
+                    category: "Overview",
+                    src: "img/Guwahati Airport.jpg",
+                    ext: "JPG"
+                },
+                {
+                    id: "guwahati-render",
+                    type: "image",
+                    title: "LGBIA Terminal 2 Architectural Render",
+                    caption: "Design & Build showcase for Lokpriya Gopinath Bordoloi International Airport.",
+                    category: "Render",
+                    src: "img/LGBIA_Guwahati.png",
+                    ext: "PNG"
+                }
+            ]
+        };
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="js/main.js"></script>
+    <script src="js/project-gallery.js"></script>
+</body>
+
+</html>

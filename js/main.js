@@ -9,6 +9,7 @@
 
   const SEARCH_INDEX = [
     { title: "Guwahati Airport (LGBI) — Document Repository", meta: "Aviation · Live Documents (Sheet1 & Folder Tree)", url: "Guwahati Airport.html", status: "Live" },
+    { title: "Guwahati Airport (LGBI) — Media Gallery", meta: "Aviation · Project Photos & Site Videos", url: "guwahati-gallery.html", status: "Live" },
     { title: "Guwahati Airport — Folder Tree Prototype", meta: "Aviation · Multi-level Folder Browser (Sheet3)", url: "trial.html", status: "Live" },
     { title: "Aviation Infrastructure Sector", meta: "Sector · 3 Projects (Guwahati, Port Blair, Leh)", url: "aviation.html", status: "Live" },
     { title: "Veer Savarkar International Airport, Port Blair", meta: "Aviation · 40,000 m² · 5M pax/yr", url: "Inprogress.html", status: "Coming Soon" },

@@ -726,6 +726,12 @@ a:hover {
     url("../img/Guwahati%20Airport.jpg") center / cover no-repeat;
 }
 
+.page-hero--guwahati-about {
+  background:
+    linear-gradient(125deg, rgba(15, 36, 48, 0.84) 0%, rgba(0, 71, 115, 0.70) 100%),
+    url("../img/LGBIA_Guwahati.png") center / cover no-repeat;
+}
+
 .page-hero--commercial {
   background:
     linear-gradient(125deg, rgba(15, 36, 48, 0.88) 0%, rgba(0, 71, 115, 0.78) 100%),

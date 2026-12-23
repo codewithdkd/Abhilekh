@@ -69,7 +69,7 @@
             id: entry.sha || entry.path,
             type: isVideo ? "video" : "image",
             title: formatTitle(entry.name),
-            caption: `Uploaded to ${folderPath}/`,
+            caption: "",
             category: isVideo ? "Site Video" : "Project Photo",
             src: `${folderPath}/${encodeURIComponent(entry.name)}`,
             fallbackSrc: entry.download_url || "",
@@ -224,13 +224,6 @@
           mediaWrap.appendChild(zoomHint);
         }
 
-        const typePill = document.createElement("span");
-        typePill.className = `gallery-type-pill ${item.type === "video" ? "gallery-type-pill--video" : "gallery-type-pill--image"}`;
-        typePill.innerHTML = item.type === "video"
-          ? `<i class="fas fa-video" aria-hidden="true"></i> ${item.ext || "Video"}`
-          : `<i class="fas fa-image" aria-hidden="true"></i> ${item.ext || "Photo"}`;
-        mediaWrap.appendChild(typePill);
-
         const body = document.createElement("div");
         body.className = "gallery-card-body";
 
@@ -241,22 +234,19 @@
         catSpan.textContent = item.category || (item.type === "video" ? "Video" : "Photo");
         metaRow.appendChild(catSpan);
 
-        if (item.size) {
-          const sizeSpan = document.createElement("span");
-          sizeSpan.className = "text-muted small";
-          sizeSpan.textContent = item.size;
-          metaRow.appendChild(sizeSpan);
-        }
-
         const titleEl = document.createElement("h3");
         titleEl.className = "gallery-card-title";
         titleEl.textContent = item.title;
 
-        const capEl = document.createElement("p");
-        capEl.className = "gallery-card-caption";
-        capEl.textContent = item.caption || "";
+        body.append(metaRow, titleEl);
 
-        body.append(metaRow, titleEl, capEl);
+        if (item.caption) {
+          const capEl = document.createElement("p");
+          capEl.className = "gallery-card-caption";
+          capEl.textContent = item.caption;
+          body.appendChild(capEl);
+        }
+
         card.append(mediaWrap, body);
 
         const openHandler = () => openLightbox(index);
@@ -339,7 +329,7 @@
 
       if (lbTitle) lbTitle.textContent = item.title;
       if (lbMeta) {
-        const parts = [item.category, item.caption, item.size].filter(Boolean);
+        const parts = [item.category, item.caption].filter(Boolean);
         lbMeta.textContent = parts.join(" · ");
       }
       if (lbDownload) {
@@ -424,13 +414,6 @@
         allItems = [...extras, ...allItems];
         updateCounts();
         applyFilters();
-      }
-
-      if (statusEl) {
-        const ghCount = ghImages.length + ghVideos.length;
-        statusEl.innerHTML = ghCount > 0
-          ? `<i class="fas fa-check-circle text-success" aria-hidden="true"></i> Synced ${ghCount} file${ghCount === 1 ? "" : "s"} from GitHub media folder`
-          : `<i class="fas fa-cloud text-primary" aria-hidden="true"></i> Ready for GitHub uploads in <code>${config.imagesFolder}</code> &amp; <code>${config.videosFolder}</code>`;
       }
     }
 

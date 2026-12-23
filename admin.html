@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <title>Admin Console — Abhilekh | D&amp;B Repository</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="description" content="Authorised administrator console for managing Abhilekh suggestions, blogs, comments, reports, and categories.">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230072b7'/%3E%3Cpath d='M7 23h18a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-7l-2-3H7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2Z' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.15.4/css/all.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+
+    <link href="css/bootstrap.min.css" rel="stylesheet">
+    <link href="css/style.css" rel="stylesheet">
+    <link href="css/blog.css" rel="stylesheet">
+</head>
+
+<body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <div id="spinner" class="show bg-white position-fixed w-100 h-100 top-0 start-0 d-flex align-items-center justify-content-center">
+        <div class="spinner-border text-primary" style="width: 2.5rem; height: 2.5rem;" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+    </div>
+
+    <header class="site-header">
+        <nav class="navbar navbar-expand-lg px-3 px-lg-5" aria-label="Primary navigation">
+            <div class="container-fluid px-0">
+                <a href="index.html" class="brand-mark text-decoration-none">
+                    <span class="brand-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
+                            <path d="M8 13h8M8 17h5"/>
+                        </svg>
+                    </span>
+                    <span class="brand-text-wrap">
+                        <span class="brand-title">ABHILEKH <span class="brand-beta">Admin</span></span>
+                        <span class="brand-sub">Design &amp; Build · SPCL</span>
+                    </span>
+                </a>
+
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="fas fa-bars" aria-hidden="true"></span>
+                </button>
+
+                <div class="collapse navbar-collapse" id="navbarCollapse">
+                    <div class="navbar-nav ms-auto align-items-lg-center gap-lg-1 my-3 my-lg-0">
+                        <a href="index.html" class="nav-item nav-link">Home</a>
+                        <a href="learning.html" class="nav-item nav-link">Learnings</a>
+                        <a href="suggestions.html" class="nav-item nav-link">Suggestions</a>
+                    </div>
+                    <div id="adminUserChip" class="d-none align-items-center gap-2 ms-lg-3">
+                        <span id="adminUserEmail" class="small text-muted fw-semibold"></span>
+                        <button type="button" id="adminSignOutBtn" class="btn btn-outline-secondary btn-sm">
+                            <i class="fas fa-sign-out-alt" aria-hidden="true"></i> Sign Out
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main id="main-content">
+        <section class="page-hero page-hero--compact">
+            <div class="container">
+                <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">
+                    <div>
+                        <h1 class="mb-1">Abhilekh Admin Console</h1>
+                        <p class="page-hero-lead mb-0">Manage submitted suggestions, published blogs, comments, flagged reports, and custom categories.</p>
+                    </div>
+                    <a href="index.html" class="btn btn-outline-light btn-sm px-3 py-2 align-self-start align-self-md-center">Back to Website</a>
+                </div>
+            </div>
+        </section>
+
+        <section class="section-block sectors-section py-4">
+            <div class="container">
+                <div id="adminFeedback" class="d-none mb-3" role="alert"></div>
+
+                <!-- Sign-In Gate -->
+                <div id="adminAuthView" class="admin-auth-card">
+                    <div class="dir-state-icon mx-auto mb-3" style="background: var(--ak-primary-soft); color: var(--ak-primary-dark); width: 56px; height: 56px; font-size: 1.4rem;">
+                        <i class="fas fa-user-shield" aria-hidden="true"></i>
+                    </div>
+                    <h2 class="h4 mb-2">Administrator Sign In</h2>
+                    <p class="small text-muted mb-4">Sign in with your authorised Google account managed through Firebase Authentication. All other accounts are blocked automatically.</p>
+                    <button type="button" id="adminGoogleSignInBtn" class="btn btn-primary px-4 py-2 w-100 justify-content-center" disabled>
+                        <i class="fab fa-google" aria-hidden="true"></i>
+                        <span>Loading Firebase Auth…</span>
+                    </button>
+                    <p id="adminAuthNote" class="small text-muted mt-3 mb-0"></p>
+                </div>
+
+                <!-- Authenticated Admin Dashboard -->
+                <div id="adminDashboardView" class="d-none">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                        <div class="admin-tabs" role="tablist" aria-label="Admin sections">
+                            <button type="button" class="admin-tab-btn" role="tab" data-admin-tab="overview" aria-selected="true">
+                                <i class="fas fa-chart-pie" aria-hidden="true"></i> Overview
+                            </button>
+                            <button type="button" class="admin-tab-btn" role="tab" data-admin-tab="suggestions" aria-selected="false">
+                                <i class="fas fa-lightbulb" aria-hidden="true"></i> Suggestions
+                            </button>
+                            <button type="button" class="admin-tab-btn" role="tab" data-admin-tab="blogs" aria-selected="false">
+                                <i class="fas fa-newspaper" aria-hidden="true"></i> Blogs
+                            </button>
+                            <button type="button" class="admin-tab-btn" role="tab" data-admin-tab="comments" aria-selected="false">
+                                <i class="fas fa-comments" aria-hidden="true"></i> Comments &amp; Reports
+                            </button>
+                            <button type="button" class="admin-tab-btn" role="tab" data-admin-tab="categories" aria-selected="false">
+                                <i class="fas fa-tags" aria-hidden="true"></i> Categories
+                            </button>
+                        </div>
+                        <button type="button" id="adminRefreshBtn" class="btn btn-soft btn-sm">
+                            <i class="fas fa-sync-alt" aria-hidden="true"></i> Refresh Data
+                        </button>
+                    </div>
+
+                    <div id="adminPanelMount"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <div class="footer-bottom mt-0 border-top-0">
+                <div class="row g-2 align-items-center">
+                    <div class="col-md-6 text-center text-md-start">&copy; <span data-current-year>2026</span> <a href="index.html">Abhilekh</a>, Shapoorji Pallonji Private Limited.</div>
+                    <div class="col-md-6 text-center text-md-end">Authorised Admin Access Only</div>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="js/main.js"></script>
+    <script src="js/blog-config.js"></script>
+    <script type="module" src="js/admin.js"></script>
+</body>
+
+</html>

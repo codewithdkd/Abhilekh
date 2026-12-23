@@ -141,8 +141,27 @@
         "loggedAt": "ISO timestamp"
       }
     },
+    "suggestions": {
+      "key": "SUG-XXXX",
+      "fields": {
+        "referenceNumber": "string (PK)",
+        "employeeName": "string",
+        "employeeEmail": "string (admin-only PII)",
+        "department": "string (optional)",
+        "category": "Website Improvement | New Feature | Process Improvement | Technical Knowledge Sharing | Project Management | Other",
+        "title": "string",
+        "description": "string",
+        "status": "New | Under Review | Accepted | Implemented | Rejected",
+        "adminRemarks": "string (internal)",
+        "reviewedBy": "string (admin email)",
+        "clientRequestId": "string | null (idempotency)",
+        "fingerprint": "string (duplicate suppression)",
+        "submittedAt": "ISO timestamp",
+        "updatedAt": "ISO timestamp"
+      }
+    },
     "counters": {
-      "key": "blog_id_sequence",
+      "key": "blog_id_sequence | suggestion_id_sequence",
       "fields": {
         "value": "number",
         "updatedAt": "ISO timestamp"

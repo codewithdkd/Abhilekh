@@ -122,6 +122,51 @@ function buildThreadedComments(allComments, { page = 1, limit = 10 } = {}) {
   };
 }
 
+const SUGGESTION_CATEGORIES = [
+  "Website Improvement",
+  "New Feature",
+  "Process Improvement",
+  "Technical Knowledge Sharing",
+  "Project Management",
+  "Other"
+];
+
+const SUGGESTION_STATUSES = [
+  "New",
+  "Under Review",
+  "Accepted",
+  "Implemented",
+  "Rejected"
+];
+
+function filterSuggestions(allItems, { search = "", category = "all", status = "all", from = "", to = "" } = {}) {
+  const q = String(search || "").trim().toLowerCase();
+  const cat = String(category || "all").trim();
+  const st = String(status || "all").trim();
+  const fromMs = from ? Date.parse(`${String(from).trim()}T00:00:00.000Z`) : NaN;
+  const toMs = to ? Date.parse(`${String(to).trim()}T23:59:59.999Z`) : NaN;
+
+  return allItems
+    .filter((s) => {
+      if (cat && cat.toLowerCase() !== "all" && s.category !== cat) return false;
+      if (st && st.toLowerCase() !== "all" && s.status !== st) return false;
+      if (!Number.isNaN(fromMs) || !Number.isNaN(toMs)) {
+        const ts = Date.parse(s.submittedAt || "");
+        if (Number.isNaN(ts)) return false;
+        if (!Number.isNaN(fromMs) && ts < fromMs) return false;
+        if (!Number.isNaN(toMs) && ts > toMs) return false;
+      }
+      if (q) {
+        const hay = [s.referenceNumber, s.employeeName, s.employeeEmail, s.department, s.title, s.category, s.description]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => String(b.submittedAt || "").localeCompare(String(a.submittedAt || "")));
+}
+
 class FirestoreRepository {
   constructor(firestore) {
     this.fs = firestore;
@@ -135,6 +180,7 @@ class FirestoreRepository {
       blobs: firestore.collection("blog_image_blobs"),
       comments: firestore.collection("comments"),
       reports: firestore.collection("comment_reports"),
+      suggestions: firestore.collection("suggestions"),
       emails: firestore.collection("email_notification_logs"),
       counters: firestore.collection("counters")
     };
@@ -501,6 +547,189 @@ class FirestoreRepository {
       loggedAt: new Date().toISOString()
     });
   }
+
+  // ---- Suggestions & Admin Console ----
+  async nextSuggestionRef() {
+    const ref = this.col.counters.doc("suggestion_id_sequence");
+    return this.fs.runTransaction(async (tx) => {
+      const doc = await tx.get(ref);
+      const current = doc.exists ? Number(doc.data().value || 1000) : 1000;
+      const next = current + 1;
+      tx.set(ref, { value: next, updatedAt: new Date().toISOString() });
+      return `SUG-${next}`;
+    });
+  }
+
+  async createSuggestion(data) {
+    const now = new Date().toISOString();
+    const record = {
+      ...data,
+      status: "New",
+      adminRemarks: "",
+      reviewedBy: "",
+      submittedAt: now,
+      updatedAt: now
+    };
+    await this.col.suggestions.doc(record.referenceNumber).set(record);
+    return record;
+  }
+
+  async findSuggestionByRequestId(clientRequestId) {
+    if (!clientRequestId) return null;
+    const snap = await this.col.suggestions.where("clientRequestId", "==", clientRequestId).limit(1).get();
+    return snap.empty ? null : snap.docs[0].data();
+  }
+
+  async findRecentSuggestionByFingerprint(fingerprint, sinceIso) {
+    if (!fingerprint) return null;
+    const snap = await this.col.suggestions.where("fingerprint", "==", fingerprint).limit(10).get();
+    const cutoff = Date.parse(sinceIso || "");
+    for (const d of snap.docs) {
+      const item = d.data();
+      if (!Number.isNaN(cutoff) && Date.parse(item.submittedAt || "") >= cutoff) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  async getSuggestionByRef(referenceNumber) {
+    const snap = await this.col.suggestions.doc(String(referenceNumber)).get();
+    return snap.exists ? snap.data() : null;
+  }
+
+  async listSuggestions(filters = {}) {
+    const snap = await this.col.suggestions.get();
+    const all = snap.docs.map((d) => d.data());
+    return filterSuggestions(all, filters);
+  }
+
+  async updateSuggestion(referenceNumber, { status, adminRemarks, reviewedBy }) {
+    const ref = this.col.suggestions.doc(String(referenceNumber));
+    const snap = await ref.get();
+    if (!snap.exists) return null;
+    const patch = { updatedAt: new Date().toISOString() };
+    if (status !== undefined) patch.status = status;
+    if (adminRemarks !== undefined) patch.adminRemarks = adminRemarks;
+    if (reviewedBy !== undefined) patch.reviewedBy = reviewedBy;
+    await ref.update(patch);
+    return { ...snap.data(), ...patch };
+  }
+
+  async deleteSuggestion(referenceNumber) {
+    const ref = this.col.suggestions.doc(String(referenceNumber));
+    const snap = await ref.get();
+    if (!snap.exists) return false;
+    await ref.delete();
+    return true;
+  }
+
+  async listAllCommentsAndReports() {
+    const [blogsSnap, commentsSnap, reportsSnap] = await Promise.all([
+      this.col.blogs.get(),
+      this.col.comments.get(),
+      this.col.reports.get()
+    ]);
+    const blogMap = new Map();
+    blogsSnap.docs.forEach((d) => {
+      const b = d.data();
+      blogMap.set(b.blogId, { title: b.title, slug: b.slug });
+    });
+
+    const comments = commentsSnap.docs
+      .map((d) => {
+        const c = { id: d.id, ...d.data() };
+        const bm = blogMap.get(c.blogId) || {};
+        return { ...c, blogTitle: bm.title || c.blogId, blogSlug: bm.slug || "" };
+      })
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+
+    const commentMap = new Map(comments.map((c) => [c.id, c]));
+    const reports = reportsSnap.docs
+      .map((d) => {
+        const r = { id: d.id, ...d.data() };
+        const c = commentMap.get(r.commentId) || {};
+        const bm = blogMap.get(r.blogId) || {};
+        return {
+          ...r,
+          commentContent: c.content || "",
+          commentAuthor: c.employeeName || "Deleted",
+          commentDeleted: Boolean(c.deleted),
+          blogTitle: bm.title || r.blogId,
+          blogSlug: bm.slug || ""
+        };
+      })
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+
+    return { comments, reports };
+  }
+
+  async forceDeleteComment(commentId) {
+    const snap = await this.col.comments.get();
+    const toDelete = new Set([commentId]);
+    let added = true;
+    while (added) {
+      added = false;
+      for (const d of snap.docs) {
+        const data = d.data();
+        if (data.parentId && toDelete.has(data.parentId) && !toDelete.has(d.id)) {
+          toDelete.add(d.id);
+          added = true;
+        }
+      }
+    }
+    const reportsSnap = await this.col.reports.get();
+    const batch = this.fs.batch();
+    for (const id of toDelete) batch.delete(this.col.comments.doc(id));
+    for (const r of reportsSnap.docs) {
+      if (toDelete.has(r.data().commentId)) batch.delete(r.ref);
+    }
+    await batch.commit();
+    return { deletedCount: toDelete.size };
+  }
+
+  async deleteReport(reportId) {
+    const ref = this.col.reports.doc(String(reportId));
+    const snap = await ref.get();
+    if (!snap.exists) return false;
+    await ref.delete();
+    return true;
+  }
+
+  async deleteCustomCategory(slug) {
+    const defaultSlugs = new Set(DEFAULT_CATEGORIES.map((c) => c.slug));
+    if (defaultSlugs.has(slug)) return { ok: false, reason: "default" };
+    const blogsSnap = await this.col.blogs.where("categorySlug", "==", slug).get();
+    if (!blogsSnap.empty) return { ok: false, reason: "in_use", inUseCount: blogsSnap.size };
+    await this.col.categories.doc(slug).delete().catch(() => {});
+    return { ok: true };
+  }
+
+  async getAdminOverview() {
+    const [sugSnap, blogsSnap, commentsSnap, reportsSnap] = await Promise.all([
+      this.col.suggestions.get(),
+      this.col.blogs.where("status", "==", "PUBLISHED").get(),
+      this.col.comments.get(),
+      this.col.reports.get()
+    ]);
+    const suggestionsByStatus = {};
+    SUGGESTION_STATUSES.forEach((s) => { suggestionsByStatus[s] = 0; });
+    sugSnap.docs.forEach((d) => {
+      const st = d.data().status || "New";
+      suggestionsByStatus[st] = (suggestionsByStatus[st] || 0) + 1;
+    });
+    let totalViews = 0;
+    blogsSnap.docs.forEach((d) => { totalViews += Number(d.data().viewCount || 0); });
+    const activeComments = commentsSnap.docs.filter((d) => !d.data().deleted).length;
+    return {
+      totalSuggestions: sugSnap.size,
+      suggestionsByStatus,
+      totalBlogs: blogsSnap.size,
+      totalViews,
+      totalComments: activeComments,
+      totalReports: reportsSnap.size
+    };
+  }
 }
 
 /**
@@ -510,6 +739,7 @@ class FirestoreRepository {
 class MemoryRepository {
   constructor() {
     this.seq = 1000;
+    this.suggestionSeq = 1000;
     this.employees = new Map();
     this.otp = new Map();
     this.sessions = new Map();
@@ -519,6 +749,7 @@ class MemoryRepository {
     this.blobs = new Map();
     this.comments = new Map();
     this.reports = new Map();
+    this.suggestions = new Map();
     this.emails = [];
   }
 
@@ -805,10 +1036,147 @@ class MemoryRepository {
   async logEmail(entry) {
     this.emails.push({ ...entry, loggedAt: new Date().toISOString() });
   }
+
+  // ---- Suggestions & Admin Console ----
+  async nextSuggestionRef() {
+    this.suggestionSeq += 1;
+    return `SUG-${this.suggestionSeq}`;
+  }
+
+  async createSuggestion(data) {
+    const now = new Date().toISOString();
+    const record = {
+      ...data,
+      status: "New",
+      adminRemarks: "",
+      reviewedBy: "",
+      submittedAt: now,
+      updatedAt: now
+    };
+    this.suggestions.set(record.referenceNumber, record);
+    return record;
+  }
+
+  async findSuggestionByRequestId(clientRequestId) {
+    if (!clientRequestId) return null;
+    return [...this.suggestions.values()].find((s) => s.clientRequestId === clientRequestId) || null;
+  }
+
+  async findRecentSuggestionByFingerprint(fingerprint, sinceIso) {
+    if (!fingerprint) return null;
+    const cutoff = Date.parse(sinceIso || "");
+    for (const item of this.suggestions.values()) {
+      if (item.fingerprint === fingerprint && !Number.isNaN(cutoff) && Date.parse(item.submittedAt || "") >= cutoff) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  async getSuggestionByRef(referenceNumber) {
+    return this.suggestions.get(String(referenceNumber)) || null;
+  }
+
+  async listSuggestions(filters = {}) {
+    return filterSuggestions([...this.suggestions.values()], filters);
+  }
+
+  async updateSuggestion(referenceNumber, { status, adminRemarks, reviewedBy }) {
+    const prev = this.suggestions.get(String(referenceNumber));
+    if (!prev) return null;
+    const next = { ...prev, updatedAt: new Date().toISOString() };
+    if (status !== undefined) next.status = status;
+    if (adminRemarks !== undefined) next.adminRemarks = adminRemarks;
+    if (reviewedBy !== undefined) next.reviewedBy = reviewedBy;
+    this.suggestions.set(next.referenceNumber, next);
+    return next;
+  }
+
+  async deleteSuggestion(referenceNumber) {
+    return this.suggestions.delete(String(referenceNumber));
+  }
+
+  async listAllCommentsAndReports() {
+    const comments = [...this.comments.values()]
+      .map((c) => {
+        const b = this.blogs.get(c.blogId) || {};
+        return { ...c, blogTitle: b.title || c.blogId, blogSlug: b.slug || "" };
+      })
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    const commentMap = new Map(comments.map((c) => [c.id, c]));
+    const reports = [...this.reports.values()]
+      .map((r) => {
+        const c = commentMap.get(r.commentId) || {};
+        const b = this.blogs.get(r.blogId) || {};
+        return {
+          ...r,
+          commentContent: c.content || "",
+          commentAuthor: c.employeeName || "Deleted",
+          commentDeleted: Boolean(c.deleted),
+          blogTitle: b.title || r.blogId,
+          blogSlug: b.slug || ""
+        };
+      })
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    return { comments, reports };
+  }
+
+  async forceDeleteComment(commentId) {
+    const toDelete = new Set([commentId]);
+    let added = true;
+    while (added) {
+      added = false;
+      for (const c of this.comments.values()) {
+        if (c.parentId && toDelete.has(c.parentId) && !toDelete.has(c.id)) {
+          toDelete.add(c.id);
+          added = true;
+        }
+      }
+    }
+    for (const id of toDelete) this.comments.delete(id);
+    for (const [rid, r] of this.reports.entries()) {
+      if (toDelete.has(r.commentId)) this.reports.delete(rid);
+    }
+    return { deletedCount: toDelete.size };
+  }
+
+  async deleteReport(reportId) {
+    return this.reports.delete(String(reportId));
+  }
+
+  async deleteCustomCategory(slug) {
+    const defaultSlugs = new Set(DEFAULT_CATEGORIES.map((c) => c.slug));
+    if (defaultSlugs.has(slug)) return { ok: false, reason: "default" };
+    const inUseCount = [...this.blogs.values()].filter((b) => b.categorySlug === slug).length;
+    if (inUseCount > 0) return { ok: false, reason: "in_use", inUseCount };
+    return { ok: true };
+  }
+
+  async getAdminOverview() {
+    const suggestionsByStatus = {};
+    SUGGESTION_STATUSES.forEach((s) => { suggestionsByStatus[s] = 0; });
+    for (const s of this.suggestions.values()) {
+      const st = s.status || "New";
+      suggestionsByStatus[st] = (suggestionsByStatus[st] || 0) + 1;
+    }
+    const publishedBlogs = [...this.blogs.values()].filter((b) => b.status === "PUBLISHED");
+    const totalViews = publishedBlogs.reduce((acc, b) => acc + Number(b.viewCount || 0), 0);
+    const totalComments = [...this.comments.values()].filter((c) => !c.deleted).length;
+    return {
+      totalSuggestions: this.suggestions.size,
+      suggestionsByStatus,
+      totalBlogs: publishedBlogs.length,
+      totalViews,
+      totalComments,
+      totalReports: this.reports.size
+    };
+  }
 }
 
 module.exports = {
   DEFAULT_CATEGORIES,
+  SUGGESTION_CATEGORIES,
+  SUGGESTION_STATUSES,
   FirestoreRepository,
   MemoryRepository
 };

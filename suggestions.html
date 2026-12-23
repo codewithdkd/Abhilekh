@@ -94,34 +94,97 @@
         <section class="section-block sectors-section">
             <div class="container">
                 <div class="row g-4 align-items-start">
-                    <!-- Embedded Microsoft Form -->
+                    <!-- Native Suggestions Form -->
                     <div class="col-lg-8">
-                        <div class="suggestion-card suggestion-embed-card">
-                            <div class="suggestion-embed-head">
-                                <div>
-                                    <span class="section-eyebrow mb-1"><i class="fas fa-comment-alt" aria-hidden="true"></i> Direct Feedback</span>
-                                    <h2 class="h5 mb-0">Suggestions &amp; Query Form</h2>
+                        <div class="suggestion-card p-4 p-md-4">
+                            <div class="mb-4 pb-3 border-bottom">
+                                <span class="section-eyebrow mb-1"><i class="fas fa-comment-alt" aria-hidden="true"></i> Direct Feedback</span>
+                                <h2 class="h4 mb-1">Share Your Suggestions</h2>
+                                <p class="small text-muted mb-0">Have an idea to improve our processes, technology or knowledge-sharing platform? Share it with us. Your suggestions help Abhilekh evolve.</p>
+                            </div>
+
+                            <div id="suggestionFeedback" class="d-none mb-3" role="alert"></div>
+
+                            <form id="suggestionForm" class="d-grid gap-3" novalidate>
+                                <!-- Honeypot field for spam bots -->
+                                <div class="d-none" aria-hidden="true">
+                                    <label for="sugWebsite">Leave blank</label>
+                                    <input type="text" id="sugWebsite" name="website" tabindex="-1" autocomplete="off">
                                 </div>
-                                <a href="https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=1sNLFFdG9ky28JAc3rNzp-OWxepqlD1Anf211N4yygZUMkVJN0ZKOFRMWUdaVUxYWTRVUVpWSUdYOS4u" target="_blank" rel="noopener noreferrer" class="btn btn-soft btn-sm">
-                                    Open Fullscreen <i class="fas fa-external-link-alt fa-xs" aria-hidden="true"></i>
-                                </a>
-                            </div>
 
-                            <div class="suggestion-embed-wrap">
-                                <iframe
-                                    src="https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=1sNLFFdG9ky28JAc3rNzp-OWxepqlD1Anf211N4yygZUMkVJN0ZKOFRMWUdaVUxYWTRVUVpWSUdYOS4u&amp;embed=true"
-                                    title="Abhilekh Suggestions and Feedback Form (Microsoft Forms)"
-                                    class="suggestion-iframe"
-                                    style="border: none; max-width: 100%; max-height: 100vh;"
-                                    referrerpolicy="strict-origin-when-cross-origin"
-                                    allowfullscreen
-                                ></iframe>
-                            </div>
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <label for="sugName" class="form-label small fw-semibold mb-1">Employee Name <span class="text-danger">*</span></label>
+                                        <input type="text" id="sugName" name="employeeName" class="form-control suggestion-input" placeholder="Enter your full name" maxlength="120" required autocomplete="name">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="sugEmail" class="form-label small fw-semibold mb-1">Employee Email <span class="text-danger">*</span></label>
+                                        <input type="email" id="sugEmail" name="employeeEmail" class="form-control suggestion-input" placeholder="name@company.com" maxlength="200" required autocomplete="email">
+                                    </div>
+                                </div>
 
-                            <p class="suggestion-embed-note mb-0">
-                                <i class="fas fa-info-circle text-primary" aria-hidden="true"></i>
-                                <span>If your browser blocks the embedded form, use <a href="https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=1sNLFFdG9ky28JAc3rNzp-OWxepqlD1Anf211N4yygZUMkVJN0ZKOFRMWUdaVUxYWTRVUVpWSUdYOS4u" target="_blank" rel="noopener noreferrer">Open Fullscreen</a> to submit directly on Microsoft Forms.</span>
-                            </p>
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <label for="sugDept" class="form-label small fw-semibold mb-1">Department <span class="text-muted fw-normal">(Optional)</span></label>
+                                        <input type="text" id="sugDept" name="department" class="form-control suggestion-input" placeholder="e.g. MEP, Civil, Architecture, Planning" maxlength="100">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="sugCategory" class="form-label small fw-semibold mb-1">Suggestion Category <span class="text-danger">*</span></label>
+                                        <select id="sugCategory" name="category" class="form-select suggestion-input" required>
+                                            <option value="">Select a category...</option>
+                                            <option value="Website Improvement">Website Improvement</option>
+                                            <option value="New Feature">New Feature</option>
+                                            <option value="Process Improvement">Process Improvement</option>
+                                            <option value="Technical Knowledge Sharing">Technical Knowledge Sharing</option>
+                                            <option value="Project Management">Project Management</option>
+                                            <option value="Other">Other</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label for="sugTitle" class="form-label small fw-semibold mb-1">Suggestion Title <span class="text-danger">*</span></label>
+                                    <input type="text" id="sugTitle" name="title" class="form-control suggestion-input" placeholder="Brief summary of your idea" maxlength="180" required>
+                                </div>
+
+                                <div>
+                                    <label for="sugDesc" class="form-label small fw-semibold mb-1">Detailed Suggestion <span class="text-danger">*</span></label>
+                                    <textarea id="sugDesc" name="description" class="form-control suggestion-input" rows="5" placeholder="Describe the improvement, problem it solves, and expected benefit..." maxlength="4000" required></textarea>
+                                    <div class="d-flex justify-content-between align-items-center mt-1">
+                                        <span class="small text-muted">No attachments or login required.</span>
+                                        <span id="sugCharCount" class="small text-muted">0 / 4000</span>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">
+                                    <span class="small text-muted">Saved securely with a tracking reference number.</span>
+                                    <button type="submit" id="sugSubmitBtn" class="btn btn-primary px-4">
+                                        <i class="fas fa-paper-plane" aria-hidden="true"></i>
+                                        <span>Submit Suggestion</span>
+                                    </button>
+                                </div>
+                            </form>
+
+                            <div id="suggestionSuccess" class="d-none text-center py-4">
+                                <div class="dir-state-icon mx-auto mb-3" style="background: var(--ak-live-bg); color: var(--ak-live-text);">
+                                    <i class="fas fa-check" aria-hidden="true"></i>
+                                </div>
+                                <h3 class="h5 mb-2">Suggestion Submitted Successfully</h3>
+                                <p class="small text-muted mb-3">Thank you for helping improve Abhilekh. Please save your reference number below for future follow-up.</p>
+                                <div class="d-inline-flex flex-wrap align-items-center justify-content-center gap-2 px-3 py-2 bg-light border rounded-3 mb-3">
+                                    <span class="small text-muted">Reference Number:</span>
+                                    <strong id="sugRefValue" class="font-monospace text-primary">SUG-1001</strong>
+                                </div>
+                                <p id="sugSubmittedAt" class="small text-muted mb-4"></p>
+                                <div class="d-flex flex-wrap justify-content-center gap-2">
+                                    <button type="button" id="sugCopyRefBtn" class="btn btn-soft btn-sm">
+                                        <i class="fas fa-copy" aria-hidden="true"></i> Copy Reference
+                                    </button>
+                                    <button type="button" id="sugAnotherBtn" class="btn btn-outline-primary btn-sm">
+                                        Submit Another Suggestion
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -138,7 +201,7 @@
 
                         <div class="suggestion-sidebar-card">
                             <h2 class="h6 text-uppercase text-muted mb-2" style="letter-spacing: 0.06em;">Want to Publish an Article?</h2>
-                            <p class="small text-muted mb-3">Share project learnings, innovations, or site case studies directly in the Blogs &amp; Updates archive using your Shapoorji email.</p>
+                            <p class="small text-muted mb-3">Share project learnings, innovations, or site case studies directly in the Blogs &amp; Updates archive.</p>
                             <a href="learning/blogs.html?action=submit" class="btn btn-outline-primary btn-sm w-100 justify-content-center">
                                 <i class="fas fa-pen-nib" aria-hidden="true"></i> Submit a Blog
                             </a>
@@ -201,6 +264,8 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="js/main.js"></script>
+    <script src="js/blog-config.js"></script>
+    <script src="js/suggestions.js"></script>
 </body>
 
 </html>

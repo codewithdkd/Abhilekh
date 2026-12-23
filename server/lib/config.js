@@ -80,6 +80,13 @@ function loadConfig(overrides = {}) {
     // Firebase / Firestore Enterprise
     firebaseProjectId: env.FIREBASE_PROJECT_ID || appletCfg.projectId || "arcane-vault-x52jj",
     firestoreDatabaseId: env.FIRESTORE_DATABASE_ID || appletCfg.firestoreDatabaseId || "abhilekh-blog-db",
+    firebaseClientConfig: {
+      apiKey: env.FIREBASE_API_KEY || appletCfg.apiKey || "",
+      authDomain: env.FIREBASE_AUTH_DOMAIN || appletCfg.authDomain || "arcane-vault-x52jj.firebaseapp.com",
+      projectId: env.FIREBASE_PROJECT_ID || appletCfg.projectId || "arcane-vault-x52jj",
+      appId: env.FIREBASE_APP_ID || appletCfg.appId || ""
+    },
+    adminEmails: parseList(env.ADMIN_EMAILS, ["deepakrajgir43@gmail.com"]).map((e) => e.toLowerCase()),
     dbBackend, // "firestore" | "memory" (memory strictly for tests/local offline dev)
 
     // OTP & 15-day Session Security

@@ -11,7 +11,8 @@ rules_version = '2';
 // - comments/{commentId}: { blogId: string, parentId: string|null, employeeId: string, employeeName: string, employeeEmail: string, content: string, clientRequestId: string|null, deleted: bool, createdAt: string, updatedAt: string }
 // - comment_reports/{reportId}: { commentId: string, blogId: string, reporterEmployeeId: string, reporterEmail: string, reason: string, createdAt: string }
 // - email_notification_logs/{mailId}: { type: string, recipientEmail: string, subject: string, referenceId: string|null, status: string, provider: string, providerMessageId: string|null, errorMessage: string|null, loggedAt: string }
-// - counters/{counterId}: { value: number, updatedAt: string }
+// - suggestions/{referenceNumber}: { referenceNumber: string, employeeName: string, employeeEmail: string, department: string, category: string, title: string, description: string, status: string, adminRemarks: string, reviewedBy: string, clientRequestId: string|null, fingerprint: string, submittedAt: string, updatedAt: string }
+// - counters/{counterId}: { value: number, updatedAt: string } (blog_id_sequence, suggestion_id_sequence)
 //
 // Access Matrix:
 // All client reads and writes go exclusively through the trusted Express + Firebase Admin SDK backend

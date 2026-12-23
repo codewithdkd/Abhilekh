@@ -1090,5 +1090,41 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 - **Push / Deploy:** Local only — awaiting user permission to commit & push Sessions 28–29 to GitHub and redeploy Cloud Run.
 
 ### Development Status
-- Session 29: **Completed locally** (awaiting push & deploy approval)
+- Session 29: **Completed & Live (`860166c`, `abhilekh-blog-api-00009-v8k`)**
+
+---
+
+## Session 30 — Native Suggestions Form & Firebase Google Sign-In Admin Console
+
+### Session Information
+- **Date & Time:** 2026-12-23 06:18 UTC
+- **Development Phase:** Phase 3 Feature Addition (User Requested)
+- **Objective:** Replace the blocked Microsoft Form embed on `suggestions.html` with a native Abhilekh Suggestions form backed by Firestore Enterprise (`abhilekh-blog-db`), add a circular Admin Console login icon in `index.html` navbar only, and build a full Firebase Google Sign-In Admin Console (`admin.html`) managing suggestions, blogs (PIN-free edit/delete), comments/reports deletion, and unused custom categories.
+
+### Changes Performed
+- **`server/lib/config.js`:** Added `firebaseClientConfig` (public Web SDK fields) and `adminEmails` allowlist (`ADMIN_EMAILS`, defaulting to `deepakrajgir43@gmail.com`).
+- **`server/lib/db.js`, `firestore.rules`, `firebase-blueprint.json`:**
+  - Added `SUGGESTION_CATEGORIES` (6 options), `SUGGESTION_STATUSES` (5 statuses), `filterSuggestions()`, `suggestions` collection + `suggestion_id_sequence` counter (`SUG-1001`, ...), and matching methods in both `FirestoreRepository` and `MemoryRepository` (`createSuggestion`, `findSuggestionByRequestId`, `findRecentSuggestionByFingerprint`, `listSuggestions`, `updateSuggestion`, `deleteSuggestion`, `listAllCommentsAndReports`, `forceDeleteComment`, `deleteReport`, `deleteCustomCategory`, `getAdminOverview`).
+  - Kept `firestore.rules` locked (`allow read, write: if false;`) so all access stays exclusively behind Express + Firebase Admin SDK.
+- **`server/app.js`:**
+  - Added `requireAdmin` middleware verifying `Authorization: Bearer <Firebase ID token>` with `email_verified === true` and `ADMIN_EMAILS` allowlist; enabled `Authorization` in CORS and `crossOriginOpenerPolicy: "same-origin-allow-popups"`.
+  - Added `GET /api/auth/client-config`, `GET /api/suggestions/meta`, `POST /api/suggestions` (validation, honeypot, rate limit, `clientRequestId` + 2-min fingerprint duplicate suppression), `/api/admin/me`, `/api/admin/overview`, `/api/admin/suggestions` (`GET`/`PATCH`/`DELETE`), `/api/admin/blogs` (`GET`/`PATCH`/`DELETE` bypassing author PIN), `/api/admin/comments` (`GET`/`DELETE` hard-deleting replies & reports), `/api/admin/reports/:id` (`DELETE`), `/api/admin/categories` (`GET`/`DELETE`), and `GET /admin`.
+- **`suggestions.html` & `js/suggestions.js`:** Replaced only the Microsoft Forms embed card with the native **Share Your Suggestions** form (Employee Name*, Employee Email*, optional Department, 6 Categories*, Title*, Detailed Suggestion*, honeypot, inline validation, duplicate guard, and reference number confirmation). Updated stale sidebar wording.
+- **`index.html`:** Added compact circular Admin icon button (`header-admin-btn`, `fas fa-user-shield`) immediately after the Search bar on **`index.html` only**.
+- **`admin.html` & `js/admin.js`:** Built full Firebase Google Sign-In Admin Console with Overview, Suggestions (search/filter/review/status/remarks/delete), Blogs (PIN-free edit/delete), Comments & Reports (dismiss/hard-delete), and Categories tabs using strictly XSS-safe DOM rendering.
+- **`css/style.css`:** Added `.header-admin-btn`, `.suggestion-input`, shared `.blog-feedback` alerts, and `.admin-*` / `.sug-status-*` styles.
+- **`server/tests/suggestions-admin.test.js` & `package.json`:** Added full integration test suite for suggestions + admin auth/CRUD and wired it into `npm test`.
+
+### Files Modified
+- `server/lib/config.js`, `server/lib/db.js`, `server/app.js`, `firestore.rules`, `firebase-blueprint.json`, `suggestions.html`, `js/suggestions.js`, `index.html`, `admin.html`, `js/admin.js`, `css/style.css`, `server/tests/suggestions-admin.test.js`, `package.json`, `docs/ABHILEKH_CHANGELOG.md`.
+
+### Testing
+- **Syntax Checks:** `node --check server/app.js server/lib/db.js server/lib/config.js js/suggestions.js` and ESM check on `js/admin.js` — **PASS**.
+- **HTML Balance Check:** `index.html`, `suggestions.html`, `admin.html` (`ALL_HTML_BALANCE_OK`) — **PASS**.
+- **Automated Tests:** `npm test` — **PASS (17/17 tests, 2/2 suites, 0 failed)**.
+- **Push / Deploy / Firebase Auth Domains:** Pending user approval to commit/push, redeploy Cloud Run, and authorize Cloud Run + GitHub Pages domains on Firebase Auth.
+
+### Development Status
+- Session 30: **Completed locally** (awaiting push/deploy approval)
+
 

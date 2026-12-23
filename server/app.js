@@ -10,7 +10,12 @@ const helmet = require("helmet");
 const multer = require("multer");
 
 const { loadConfig } = require("./lib/config");
-const { FirestoreRepository, MemoryRepository } = require("./lib/db");
+const {
+  FirestoreRepository,
+  MemoryRepository,
+  SUGGESTION_CATEGORIES,
+  SUGGESTION_STATUSES
+} = require("./lib/db");
 const { initFirebaseAdmin } = require("./lib/firebase");
 const { ResendMailer } = require("./lib/mailer");
 const { createStorage } = require("./lib/storage");
@@ -60,12 +65,61 @@ function createApp(options = {}) {
   const config = options.config || loadConfig();
 
   let db = options.db || null;
+  let firebaseAuth = options.firebaseAuth || null;
   if (!db) {
     if (config.dbBackend === "memory") {
       db = new MemoryRepository();
     } else {
       const fb = initFirebaseAdmin(config);
       db = new FirestoreRepository(fb.firestore);
+      firebaseAuth = firebaseAuth || fb.auth;
+    }
+  } else if (!firebaseAuth && config.dbBackend !== "memory") {
+    try {
+      firebaseAuth = initFirebaseAdmin(config).auth;
+    } catch {
+      firebaseAuth = null;
+    }
+  }
+
+  const verifyAdminIdToken =
+    typeof options.verifyAdminToken === "function"
+      ? options.verifyAdminToken
+      : async (idToken) => {
+          if (!firebaseAuth) throw new Error("Firebase Auth not configured.");
+          return firebaseAuth.verifyIdToken(idToken);
+        };
+  const adminEmailSet = new Set((config.adminEmails || []).map((e) => normalizeEmail(e)));
+
+  async function requireAdmin(req, res, next) {
+    const authHeader = String(req.get("authorization") || "");
+    const m = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (!m) {
+      return res.status(401).json({ error: "Admin sign-in required." });
+    }
+    const idToken = m[1].trim();
+    if (!idToken) {
+      return res.status(401).json({ error: "Admin sign-in required." });
+    }
+    try {
+      const decoded = await verifyAdminIdToken(idToken);
+      const email = normalizeEmail(decoded?.email || "");
+      const emailVerified = Boolean(decoded?.email_verified);
+      if (!email || !emailVerified) {
+        return res.status(403).json({ error: "A verified Google email account is required." });
+      }
+      if (!adminEmailSet.has(email)) {
+        return res.status(403).json({ error: "This Google account is not authorised for Abhilekh Admin." });
+      }
+      req.admin = {
+        uid: decoded.uid || "",
+        email,
+        name: String(decoded.name || email.split("@")[0]),
+        picture: String(decoded.picture || "")
+      };
+      return next();
+    } catch (err) {
+      return res.status(401).json({ error: "Invalid or expired admin session. Please sign in again." });
     }
   }
 
@@ -77,10 +131,11 @@ function createApp(options = {}) {
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
 
-  // Security headers (allows Bootstrap, FA, Fonts, Quill CDNs & embedded MS Form)
+  // Security headers (allows Bootstrap, FA, Fonts, Quill CDNs & Firebase Auth popups)
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: "cross-origin" },
+      crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
       contentSecurityPolicy: false
     })
   );
@@ -97,7 +152,13 @@ function createApp(options = {}) {
       },
       credentials: true,
       methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "X-Abhilekh-CSRF", "X-Abhilekh-Owner-Token", "X-Abhilekh-Edit-Pin"]
+      allowedHeaders: [
+        "Content-Type",
+        "Authorization",
+        "X-Abhilekh-CSRF",
+        "X-Abhilekh-Owner-Token",
+        "X-Abhilekh-Edit-Pin"
+      ]
     })
   );
 
@@ -1023,6 +1084,425 @@ function createApp(options = {}) {
   });
 
   // =========================================================================
+  // Public Firebase Client Config (non-secret Web SDK identifiers only)
+  // =========================================================================
+  app.get("/api/auth/client-config", (_req, res) => {
+    const fc = config.firebaseClientConfig || {};
+    if (!fc.apiKey || !fc.projectId) {
+      return res.status(503).json({ error: "Firebase client authentication is not configured." });
+    }
+    return res.json({
+      apiKey: fc.apiKey,
+      authDomain: fc.authDomain,
+      projectId: fc.projectId,
+      appId: fc.appId
+    });
+  });
+
+  // =========================================================================
+  // Native Suggestions Submission API (Public, No OTP)
+  // =========================================================================
+  app.get("/api/suggestions/meta", (_req, res) => {
+    res.json({
+      categories: SUGGESTION_CATEGORIES
+    });
+  });
+
+  app.post("/api/suggestions", requireCsrf, async (req, res) => {
+    try {
+      // Silent honeypot check for automated spam bots
+      if (String(req.body?.website || "").trim() !== "") {
+        return res.status(201).json({
+          ok: true,
+          reference_number: "SUG-0000",
+          status: "New",
+          submitted_at: new Date().toISOString()
+        });
+      }
+
+      const ipKey = hashIpForKey(getClientIp(req));
+      const rate = limiter.check(`sug_create:${ipKey}`, 10, 15 * 60 * 1000);
+      if (!rate.allowed) {
+        return res.status(429).json({
+          error: "Too many suggestions submitted recently. Please wait a few minutes and try again.",
+          retryAfterSeconds: rate.retryAfterSeconds
+        });
+      }
+
+      const employeeName = String(req.body?.employeeName || "").trim().slice(0, 120);
+      const employeeEmail = normalizeEmail(req.body?.employeeEmail || "");
+      const department = String(req.body?.department || "").trim().slice(0, 100);
+      const category = String(req.body?.category || "").trim();
+      const title = String(req.body?.title || "").trim().slice(0, 180);
+      const description = String(req.body?.description || "").trim().slice(0, 4000);
+      const clientRequestId = String(req.body?.clientRequestId || "").trim().slice(0, 80);
+
+      if (employeeName.length < 2) {
+        return res.status(400).json({ error: "Please enter your name (at least 2 characters)." });
+      }
+      if (!employeeEmail || !isValidEmailFormat(employeeEmail)) {
+        return res.status(400).json({ error: "Please enter a valid email address." });
+      }
+      if (!SUGGESTION_CATEGORIES.includes(category)) {
+        return res.status(400).json({ error: "Please select a valid suggestion category." });
+      }
+      if (title.length < 5) {
+        return res.status(400).json({ error: "Suggestion title must be at least 5 characters." });
+      }
+      if (description.length < 10) {
+        return res.status(400).json({ error: "Please describe your suggestion in at least 10 characters." });
+      }
+
+      // Idempotency guard for accidental double clicks / retries
+      if (clientRequestId) {
+        const prevByReq = await db.findSuggestionByRequestId(clientRequestId);
+        if (prevByReq) {
+          return res.status(200).json({
+            ok: true,
+            duplicate: true,
+            reference_number: prevByReq.referenceNumber,
+            status: prevByReq.status,
+            submitted_at: prevByReq.submittedAt
+          });
+        }
+      }
+
+      // Content-fingerprint guard (2-minute duplicate window)
+      const fingerprint = crypto
+        .createHash("sha256")
+        .update(`${employeeEmail}|${category}|${title.toLowerCase()}|${description.toLowerCase()}`)
+        .digest("hex")
+        .slice(0, 32);
+      const twoMinsAgo = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+      const recentDup = await db.findRecentSuggestionByFingerprint(fingerprint, twoMinsAgo);
+      if (recentDup) {
+        return res.status(200).json({
+          ok: true,
+          duplicate: true,
+          reference_number: recentDup.referenceNumber,
+          status: recentDup.status,
+          submitted_at: recentDup.submittedAt
+        });
+      }
+
+      const referenceNumber = await db.nextSuggestionRef();
+      const created = await db.createSuggestion({
+        referenceNumber,
+        employeeName,
+        employeeEmail,
+        department,
+        category,
+        title,
+        description,
+        clientRequestId: clientRequestId || null,
+        fingerprint
+      });
+
+      return res.status(201).json({
+        ok: true,
+        reference_number: created.referenceNumber,
+        status: created.status,
+        submitted_at: created.submittedAt
+      });
+    } catch (err) {
+      console.error("[Create Suggestion Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to save your suggestion. Please try again." });
+    }
+  });
+
+  // =========================================================================
+  // Admin Console API (Firebase Google Sign-In ID Token + ADMIN_EMAILS Allowlist)
+  // =========================================================================
+  app.get("/api/admin/me", requireAdmin, (req, res) => {
+    res.json({
+      ok: true,
+      admin: {
+        email: req.admin.email,
+        name: req.admin.name,
+        picture: req.admin.picture
+      },
+      meta: {
+        suggestionCategories: SUGGESTION_CATEGORIES,
+        suggestionStatuses: SUGGESTION_STATUSES
+      }
+    });
+  });
+
+  app.get("/api/admin/overview", requireAdmin, async (_req, res) => {
+    try {
+      const overview = await db.getAdminOverview();
+      return res.json({ ok: true, overview });
+    } catch (err) {
+      console.error("[Admin Overview Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to load admin overview." });
+    }
+  });
+
+  // ---- Admin: Suggestions ----
+  app.get("/api/admin/suggestions", requireAdmin, async (req, res) => {
+    try {
+      const items = await db.listSuggestions({
+        search: req.query.search,
+        category: req.query.category,
+        status: req.query.status,
+        from: req.query.from,
+        to: req.query.to
+      });
+      return res.json({
+        ok: true,
+        items: items.map((s) => ({
+          reference_number: s.referenceNumber,
+          employee_name: s.employeeName,
+          employee_email: s.employeeEmail,
+          department: s.department || "",
+          category: s.category,
+          title: s.title,
+          description: s.description,
+          status: s.status,
+          admin_remarks: s.adminRemarks || "",
+          reviewed_by: s.reviewedBy || "",
+          submitted_at: s.submittedAt,
+          updated_at: s.updatedAt
+        }))
+      });
+    } catch (err) {
+      console.error("[Admin List Suggestions Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to load suggestions." });
+    }
+  });
+
+  app.patch("/api/admin/suggestions/:ref", requireCsrf, requireAdmin, async (req, res) => {
+    try {
+      const refNum = String(req.params.ref || "").trim().toUpperCase();
+      const status = req.body?.status !== undefined ? String(req.body.status).trim() : undefined;
+      const adminRemarks = req.body?.adminRemarks !== undefined ? String(req.body.adminRemarks).trim().slice(0, 2000) : undefined;
+
+      if (status !== undefined && !SUGGESTION_STATUSES.includes(status)) {
+        return res.status(400).json({ error: "Invalid suggestion status." });
+      }
+      const updated = await db.updateSuggestion(refNum, {
+        status,
+        adminRemarks,
+        reviewedBy: req.admin.email
+      });
+      if (!updated) return res.status(404).json({ error: "Suggestion not found." });
+      return res.json({
+        ok: true,
+        suggestion: {
+          reference_number: updated.referenceNumber,
+          status: updated.status,
+          admin_remarks: updated.adminRemarks || "",
+          reviewed_by: updated.reviewedBy || "",
+          updated_at: updated.updatedAt
+        }
+      });
+    } catch (err) {
+      console.error("[Admin Update Suggestion Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to update suggestion." });
+    }
+  });
+
+  app.delete("/api/admin/suggestions/:ref", requireCsrf, requireAdmin, async (req, res) => {
+    try {
+      const refNum = String(req.params.ref || "").trim().toUpperCase();
+      const deleted = await db.deleteSuggestion(refNum);
+      if (!deleted) return res.status(404).json({ error: "Suggestion not found." });
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error("[Admin Delete Suggestion Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to delete suggestion." });
+    }
+  });
+
+  // ---- Admin: Blogs (Edit / Delete bypassing author PIN) ----
+  app.get("/api/admin/blogs", requireAdmin, async (req, res) => {
+    try {
+      const result = await db.listBlogs({
+        category: req.query.category,
+        search: req.query.search,
+        page: 1,
+        limit: 50
+      });
+      return res.json({ ok: true, items: result.items.map(formatBlogPublic) });
+    } catch (err) {
+      console.error("[Admin List Blogs Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to load blogs." });
+    }
+  });
+
+  app.get("/api/admin/blogs/:slug", requireAdmin, async (req, res) => {
+    try {
+      const blog = await db.getBlogBySlug(String(req.params.slug || "").trim().toLowerCase());
+      if (!blog) return res.status(404).json({ error: "Blog article not found." });
+      return res.json({
+        ok: true,
+        article: {
+          ...formatBlogPublic(blog),
+          author_email: blog.authorEmail || "",
+          content: blog.content || "",
+          content_html: sanitizeHtmlAllowlist(blog.contentHtml || "")
+        }
+      });
+    } catch (err) {
+      console.error("[Admin Get Blog Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to load blog article." });
+    }
+  });
+
+  app.patch("/api/admin/blogs/:slug", requireCsrf, requireAdmin, async (req, res) => {
+    try {
+      const slug = String(req.params.slug || "").trim().toLowerCase();
+      const existing = await db.getBlogBySlug(slug);
+      if (!existing) return res.status(404).json({ error: "Blog article not found." });
+
+      const title = req.body?.title !== undefined ? String(req.body.title).trim().slice(0, 160) : existing.title;
+      if (title.length < 5) {
+        return res.status(400).json({ error: "Blog title must be at least 5 characters." });
+      }
+      const categoryInput = String(req.body?.category || existing.categorySlug || "").trim();
+      const customCategoryRaw = String(req.body?.customCategory || "").trim().replace(/\s+/g, " ").slice(0, 60);
+      const categories = await db.getCategories();
+      let matchedCat = null;
+      if (categoryInput === "__custom__" && customCategoryRaw.length >= 2) {
+        const byName = categories.find((c) => c.name.toLowerCase() === customCategoryRaw.toLowerCase());
+        matchedCat = byName || { slug: slugify(customCategoryRaw, "custom"), name: customCategoryRaw };
+      } else {
+        matchedCat =
+          categories.find((c) => c.slug === categoryInput || c.name.toLowerCase() === categoryInput.toLowerCase()) ||
+          { slug: existing.categorySlug, name: existing.category };
+      }
+
+      const tags = req.body?.tags !== undefined ? parseTags(req.body.tags) : existing.tags || [];
+      const rawHtml = req.body?.contentHtml !== undefined ? String(req.body.contentHtml) : existing.contentHtml;
+      const safeHtml = sanitizeHtmlAllowlist(rawHtml);
+      const plainContent = stripHtmlTags(req.body?.content || safeHtml);
+      const excerpt = req.body?.excerpt !== undefined
+        ? makeExcerpt(String(req.body.excerpt || plainContent || title), 240)
+        : existing.excerpt;
+
+      const updated = await db.updateBlog(existing.blogId, {
+        title,
+        category: matchedCat.name,
+        categorySlug: matchedCat.slug,
+        tags,
+        excerpt,
+        content: plainContent,
+        contentHtml: safeHtml
+      });
+      return res.json({ ok: true, article: formatBlogPublic(updated) });
+    } catch (err) {
+      console.error("[Admin Update Blog Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to update blog article." });
+    }
+  });
+
+  app.delete("/api/admin/blogs/:slug", requireCsrf, requireAdmin, async (req, res) => {
+    try {
+      const slug = String(req.params.slug || "").trim().toLowerCase();
+      const existing = await db.getBlogBySlug(slug);
+      if (!existing) return res.status(404).json({ error: "Blog article not found." });
+      const { imageIds } = await db.deleteBlog(existing.blogId);
+      for (const imgId of imageIds || []) {
+        await storage.deleteImage(imgId).catch(() => {});
+      }
+      return res.json({ ok: true, deletedImages: (imageIds || []).length });
+    } catch (err) {
+      console.error("[Admin Delete Blog Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to delete blog article." });
+    }
+  });
+
+  // ---- Admin: Comments & Reports ----
+  app.get("/api/admin/comments", requireAdmin, async (_req, res) => {
+    try {
+      const { comments, reports } = await db.listAllCommentsAndReports();
+      return res.json({
+        ok: true,
+        comments: comments.map((c) => ({
+          id: c.id,
+          blog_id: c.blogId,
+          blog_title: c.blogTitle,
+          blog_slug: c.blogSlug,
+          parent_id: c.parentId || null,
+          employee_name: c.employeeName || "Anonymous",
+          content: c.content || "",
+          deleted: Boolean(c.deleted),
+          created_at: c.createdAt
+        })),
+        reports: reports.map((r) => ({
+          id: r.id,
+          comment_id: r.commentId,
+          blog_id: r.blogId,
+          blog_title: r.blogTitle,
+          blog_slug: r.blogSlug,
+          comment_author: r.commentAuthor,
+          comment_content: r.commentContent,
+          comment_deleted: r.commentDeleted,
+          reason: r.reason || "",
+          created_at: r.createdAt
+        }))
+      });
+    } catch (err) {
+      console.error("[Admin List Comments Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to load comments and reports." });
+    }
+  });
+
+  app.delete("/api/admin/comments/:id", requireCsrf, requireAdmin, async (req, res) => {
+    try {
+      const commentId = String(req.params.id || "").trim();
+      const existing = await db.getCommentById(commentId);
+      if (!existing) return res.status(404).json({ error: "Comment not found." });
+      const result = await db.forceDeleteComment(commentId);
+      return res.json({ ok: true, deleted_count: result.deletedCount });
+    } catch (err) {
+      console.error("[Admin Delete Comment Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to delete comment." });
+    }
+  });
+
+  app.delete("/api/admin/reports/:id", requireCsrf, requireAdmin, async (req, res) => {
+    try {
+      const reportId = String(req.params.id || "").trim();
+      const deleted = await db.deleteReport(reportId);
+      if (!deleted) return res.status(404).json({ error: "Report not found." });
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error("[Admin Delete Report Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to dismiss report." });
+    }
+  });
+
+  // ---- Admin: Categories ----
+  app.get("/api/admin/categories", requireAdmin, async (_req, res) => {
+    try {
+      const categories = await db.getCategoriesWithCounts();
+      return res.json({ ok: true, categories });
+    } catch (err) {
+      console.error("[Admin Categories Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to load categories." });
+    }
+  });
+
+  app.delete("/api/admin/categories/:slug", requireCsrf, requireAdmin, async (req, res) => {
+    try {
+      const slug = String(req.params.slug || "").trim().toLowerCase();
+      const result = await db.deleteCustomCategory(slug);
+      if (!result.ok) {
+        const msg =
+          result.reason === "default"
+            ? "Default system categories cannot be deleted."
+            : `Category is currently used by ${result.inUseCount} blog article(s). Reassign them first.`;
+        return res.status(400).json({ error: msg });
+      }
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error("[Admin Delete Category Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to delete category." });
+    }
+  });
+
+  // =========================================================================
   // Block private server/config files from static hosting
   // =========================================================================
   app.use((req, res, next) => {
@@ -1045,8 +1525,12 @@ function createApp(options = {}) {
   });
 
   // =========================================================================
-  // Clean SSR / Blog Page Routes
+  // Clean SSR / Blog & Admin Page Routes
   // =========================================================================
+  app.get("/admin", (_req, res) => {
+    res.sendFile(path.join(config.rootDir, "admin.html"));
+  });
+
   app.get("/learning", (_req, res) => {
     res.sendFile(path.join(config.rootDir, "learning.html"));
   });

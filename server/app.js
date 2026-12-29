@@ -598,8 +598,11 @@ function createApp(options = {}) {
           coverImageUrl,
           ownerTokenHash,
           editPinHash,
-          status: "PUBLISHED",
-          publishedAt: now,
+          status: "PENDING_REVIEW",
+          publishedAt: null,
+          reviewedBy: "",
+          reviewedAt: null,
+          rejectionReason: "",
           createdAt: now,
           updatedAt: now
         };
@@ -626,6 +629,7 @@ function createApp(options = {}) {
         return res.status(201).json({
           ok: true,
           ownerToken,
+          pendingReview: true,
           article: {
             ...formatBlogPublic(blogRecord),
             url: `/learning/blogs/${encodeURIComponent(slug)}`,
@@ -1314,16 +1318,23 @@ function createApp(options = {}) {
     }
   });
 
-  // ---- Admin: Blogs (Edit / Delete bypassing author PIN) ----
+  // ---- Admin: Blogs (Approve / Reject / Edit / Delete across all statuses) ----
   app.get("/api/admin/blogs", requireAdmin, async (req, res) => {
     try {
-      const result = await db.listBlogs({
+      const items = await db.listAllBlogs({
+        status: req.query.status,
         category: req.query.category,
-        search: req.query.search,
-        page: 1,
-        limit: 50
+        search: req.query.search
       });
-      return res.json({ ok: true, items: result.items.map(formatBlogPublic) });
+      return res.json({
+        ok: true,
+        items: items.map((b) => ({
+          ...formatBlogPublic(b),
+          reviewed_by: b.reviewedBy || "",
+          reviewed_at: b.reviewedAt || null,
+          rejection_reason: b.rejectionReason || ""
+        }))
+      });
     } catch (err) {
       console.error("[Admin List Blogs Error]", err?.message || err);
       return res.status(500).json({ error: "Failed to load blogs." });
@@ -1332,7 +1343,7 @@ function createApp(options = {}) {
 
   app.get("/api/admin/blogs/:slug", requireAdmin, async (req, res) => {
     try {
-      const blog = await db.getBlogBySlug(String(req.params.slug || "").trim().toLowerCase());
+      const blog = await db.getBlogBySlugAnyStatus(String(req.params.slug || "").trim().toLowerCase());
       if (!blog) return res.status(404).json({ error: "Blog article not found." });
       return res.json({
         ok: true,
@@ -1340,7 +1351,16 @@ function createApp(options = {}) {
           ...formatBlogPublic(blog),
           author_email: blog.authorEmail || "",
           content: blog.content || "",
-          content_html: sanitizeHtmlAllowlist(blog.contentHtml || "")
+          content_html: sanitizeHtmlAllowlist(blog.contentHtml || ""),
+          images: (blog.images || []).map((img) => ({
+            image_id: img.imageId,
+            image_url: img.imageUrl,
+            image_caption: img.caption || "",
+            alt_text: img.altText || blog.title
+          })),
+          reviewed_by: blog.reviewedBy || "",
+          reviewed_at: blog.reviewedAt || null,
+          rejection_reason: blog.rejectionReason || ""
         }
       });
     } catch (err) {
@@ -1349,10 +1369,54 @@ function createApp(options = {}) {
     }
   });
 
+  app.patch("/api/admin/blogs/:slug/moderate", requireCsrf, requireAdmin, async (req, res) => {
+    try {
+      const slug = String(req.params.slug || "").trim().toLowerCase();
+      const action = String(req.body?.action || "").trim().toLowerCase();
+      const reason = String(req.body?.reason || "").trim().slice(0, 500);
+      if (action !== "approve" && action !== "reject") {
+        return res.status(400).json({ error: 'Action must be "approve" or "reject".' });
+      }
+      const existing = await db.getBlogBySlugAnyStatus(slug);
+      if (!existing) return res.status(404).json({ error: "Blog article not found." });
+
+      const now = new Date().toISOString();
+      const patch =
+        action === "approve"
+          ? {
+              status: "PUBLISHED",
+              publishedAt: existing.publishedAt || now,
+              reviewedBy: req.admin.email,
+              reviewedAt: now,
+              rejectionReason: ""
+            }
+          : {
+              status: "REJECTED",
+              reviewedBy: req.admin.email,
+              reviewedAt: now,
+              rejectionReason: reason
+            };
+
+      const updated = await db.updateBlog(existing.blogId, patch);
+      return res.json({
+        ok: true,
+        article: {
+          ...formatBlogPublic(updated),
+          reviewed_by: updated.reviewedBy || "",
+          reviewed_at: updated.reviewedAt || null,
+          rejection_reason: updated.rejectionReason || ""
+        }
+      });
+    } catch (err) {
+      console.error("[Admin Moderate Blog Error]", err?.message || err);
+      return res.status(500).json({ error: "Failed to update blog approval status." });
+    }
+  });
+
   app.patch("/api/admin/blogs/:slug", requireCsrf, requireAdmin, async (req, res) => {
     try {
       const slug = String(req.params.slug || "").trim().toLowerCase();
-      const existing = await db.getBlogBySlug(slug);
+      const existing = await db.getBlogBySlugAnyStatus(slug);
       if (!existing) return res.status(404).json({ error: "Blog article not found." });
 
       const title = req.body?.title !== undefined ? String(req.body.title).trim().slice(0, 160) : existing.title;
@@ -1389,7 +1453,15 @@ function createApp(options = {}) {
         content: plainContent,
         contentHtml: safeHtml
       });
-      return res.json({ ok: true, article: formatBlogPublic(updated) });
+      return res.json({
+        ok: true,
+        article: {
+          ...formatBlogPublic(updated),
+          reviewed_by: updated.reviewedBy || "",
+          reviewed_at: updated.reviewedAt || null,
+          rejection_reason: updated.rejectionReason || ""
+        }
+      });
     } catch (err) {
       console.error("[Admin Update Blog Error]", err?.message || err);
       return res.status(500).json({ error: "Failed to update blog article." });
@@ -1399,7 +1471,7 @@ function createApp(options = {}) {
   app.delete("/api/admin/blogs/:slug", requireCsrf, requireAdmin, async (req, res) => {
     try {
       const slug = String(req.params.slug || "").trim().toLowerCase();
-      const existing = await db.getBlogBySlug(slug);
+      const existing = await db.getBlogBySlugAnyStatus(slug);
       if (!existing) return res.status(404).json({ error: "Blog article not found." });
       const { imageIds } = await db.deleteBlog(existing.blogId);
       for (const imgId of imageIds || []) {

@@ -1600,32 +1600,42 @@
 
             form.classList.add("d-none");
             setFeedback("");
+            const isPending = Boolean(res.pendingReview || res.article?.status === "PENDING_REVIEW");
             successPane.replaceChildren(
-              el("div", { className: "dir-state-icon mb-3", style: "background: var(--ak-live-bg); color: var(--ak-live-text);" }, [
-                el("i", { className: "fas fa-check", "aria-hidden": "true" })
+              el("div", {
+                className: "dir-state-icon mb-3",
+                style: isPending
+                  ? "background: var(--ak-info-bg); color: var(--ak-info-text);"
+                  : "background: var(--ak-live-bg); color: var(--ak-live-text);"
+              }, [
+                el("i", { className: `fas ${isPending ? "fa-hourglass-half" : "fa-check"}`, "aria-hidden": "true" })
               ]),
-              el("h3", { className: "h5 mb-2", text: "Your Blog Is Now Live!" }),
+              el("h3", { className: "h5 mb-2", text: isPending ? "Submitted for Admin Review!" : "Your Blog Is Now Live!" }),
               el("p", {
                 className: "small text-muted mb-3",
-                text: `Article ${res.article.blog_id} is published. Edit/Delete is unlocked automatically on this browser — keep your PIN to edit or delete from another device.`
+                text: isPending
+                  ? `Article ${res.article.blog_id} has been received and is awaiting admin approval. It will appear publicly on Blogs & Updates once approved. Keep your PIN safe for any future edits.`
+                  : `Article ${res.article.blog_id} is published. Edit/Delete is unlocked automatically on this browser — keep your PIN to edit or delete from another device.`
               }),
-              el("div", { className: "p-2 bg-light border rounded small font-monospace mb-3 text-break", text: absoluteDisplay }),
+              isPending ? null : el("div", { className: "p-2 bg-light border rounded small font-monospace mb-3 text-break", text: absoluteDisplay }),
               el("div", { className: "d-flex flex-wrap justify-content-center gap-2" }, [
-                el("a", { href: publishedUrl, className: "btn btn-primary btn-sm" }, [
-                  el("i", { className: "fas fa-external-link-alt", "aria-hidden": "true" }),
-                  " View Published Article"
-                ]),
-                copyBtn,
+                isPending
+                  ? null
+                  : el("a", { href: publishedUrl, className: "btn btn-primary btn-sm" }, [
+                      el("i", { className: "fas fa-external-link-alt", "aria-hidden": "true" }),
+                      " View Published Article"
+                    ]),
+                isPending ? null : copyBtn,
                 el("button", {
                   type: "button",
-                  className: "btn btn-outline-secondary btn-sm",
+                  className: `btn ${isPending ? "btn-primary" : "btn-outline-secondary"} btn-sm`,
                   text: "Done",
                   onClick: () => {
                     dialog.close();
                     location.reload();
                   }
                 })
-              ])
+              ].filter(Boolean))
             );
             successPane.classList.remove("d-none");
           } catch (err) {

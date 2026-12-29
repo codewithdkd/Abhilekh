@@ -23,10 +23,19 @@ function startTestServer() {
     STORAGE_PROVIDER: "local",
     MAIL_MODE: "test",
     UPLOAD_DIR: path.join(tmpDir, "uploads"),
+    ADMIN_EMAILS: "deepakrajgir43@gmail.com,email17mayank@gmail.com",
     SITE_BASE_URL: "http://127.0.0.1:0",
     CORS_ALLOWED_ORIGINS: "http://127.0.0.1:8080,https://codewithdkd.github.io"
   });
-  const ctx = createApp({ config });
+  const ctx = createApp({
+    config,
+    verifyAdminToken: async (tok) => {
+      if (tok === "admin-tok") {
+        return { uid: "u_admin", email: "deepakrajgir43@gmail.com", email_verified: true, name: "Deepak" };
+      }
+      throw new Error("Invalid token");
+    }
+  });
   return new Promise((resolve) => {
     const server = ctx.app.listen(0, "127.0.0.1", () => {
       const addr = server.address();
@@ -123,8 +132,22 @@ test("Option 3 Ownership (Auto Same-Browser Token + Cross-Device PIN) for Blogs 
     assert.equal(res.status, 201);
     const data = await res.json();
     assert.ok(data.ownerToken && data.ownerToken.length >= 20);
+    assert.equal(data.pendingReview, true);
+    assert.equal(data.article.status, "PENDING_REVIEW");
     blogOwnerToken = data.ownerToken;
     slug = data.article.slug;
+
+    // Pending blog must NOT be publicly visible before admin approval
+    assert.equal((await fetch(`${srv.base}/api/blogs/${slug}`)).status, 404);
+
+    // Admin approves blog -> now publicly readable
+    const appr = await fetch(`${srv.base}/api/admin/blogs/${slug}/moderate`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer admin-tok", ...csrf },
+      body: JSON.stringify({ action: "approve" })
+    });
+    assert.equal(appr.status, 200);
+    assert.equal((await appr.json()).article.status, "PUBLISHED");
 
     // Public read must NEVER expose ownerTokenHash or editPinHash
     const art = (await (await fetch(`${srv.base}/api/blogs/${slug}`)).json()).article;
@@ -343,6 +366,13 @@ test("Option 3 Ownership (Auto Same-Browser Token + Cross-Device PIN) for Blogs 
     assert.equal(pubData.article.category_slug, "mep-coordination");
     assert.deepEqual(pubData.article.tags, ["BIM", "Guwahati", "HVAC"]);
 
+    // Approve before checking public category/tag/search endpoints
+    await fetch(`${srv.base}/api/admin/blogs/${pubData.article.slug}/moderate`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer admin-tok", ...csrf },
+      body: JSON.stringify({ action: "approve" })
+    });
+
     // Custom category shows up in /api/blogs/categories with count
     const cats = (await (await fetch(`${srv.base}/api/blogs/categories`)).json()).categories;
     const custom = cats.find((c) => c.slug === "mep-coordination");
@@ -368,6 +398,12 @@ test("Option 3 Ownership (Auto Same-Browser Token + Cross-Device PIN) for Blogs 
     fd.append("contentHtml", "<p>This article will be opened multiple times to test top views.</p>");
     const pubData = await (await fetch(`${srv.base}/api/blogs`, { method: "POST", headers: csrf, body: fd })).json();
     const popSlug = pubData.article.slug;
+
+    await fetch(`${srv.base}/api/admin/blogs/${popSlug}/moderate`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer admin-tok", ...csrf },
+      body: JSON.stringify({ action: "approve" })
+    });
 
     // 3 reads increment view_count to 3
     await fetch(`${srv.base}/api/blogs/${popSlug}`);

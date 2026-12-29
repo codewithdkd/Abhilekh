@@ -2000,3 +2000,22 @@ a:hover {
 .sug-status--accepted { background: #dcfce7; color: #166534; }
 .sug-status--implemented { background: #d1fae5; color: #065f46; }
 .sug-status--rejected { background: #fee2e2; color: #991b1b; }
+
+.admin-preview-prose {
+  max-height: 55vh;
+  overflow-y: auto;
+  padding: 1rem;
+  border: 1px solid var(--ak-border);
+  border-radius: var(--ak-radius-md);
+  background: #ffffff;
+  font-size: 0.96rem;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+
+.admin-preview-prose img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--ak-radius-sm);
+  margin: 0.65rem auto;
+}

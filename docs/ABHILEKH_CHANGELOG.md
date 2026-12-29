@@ -1125,6 +1125,37 @@ All meaningful inspections, architectural decisions, code edits, bug fixes, and 
 - **Push / Deploy / Firebase Auth Domains:** Pending user approval to commit/push, redeploy Cloud Run, and authorize Cloud Run + GitHub Pages domains on Firebase Auth.
 
 ### Development Status
-- Session 30: **Completed locally** (awaiting push/deploy approval)
+- Session 30: **Completed & Live (`0e6ea99`, `abhilekh-blog-api-00010-kcc`)**
 
+---
+
+## Session 31 — Blog Approve/Reject Moderation Workflow, Secondary Admin & Icon Spacing
+
+### Session Information
+- **Date & Time:** 2026-12-28 11:12 UTC
+- **Development Phase:** Phase 3 Admin Moderation & Auth Enhancement (User Requested)
+- **Objective:** Add a pre-publish Approve / Reject workflow in the Admin Console for submitted blog posts, add `email17mayank@gmail.com` as a secondary Google Sign-In admin alongside `deepakrajgir43@gmail.com`, and double the space between the Search bar and circular Admin icon on `index.html`.
+
+### Changes Performed
+- **`index.html`:** Changed `.header-admin-btn` spacing from `ms-2` (`0.5rem`) to `ms-3` (`1rem`), doubling the gap after the Search bar.
+- **`server/lib/config.js`:** Added `email17mayank@gmail.com` to default `adminEmails`.
+- **`server/lib/db.js`:** Added `BLOG_STATUSES` (`PENDING_REVIEW`, `PUBLISHED`, `REJECTED`), `listAllBlogs()`, `getBlogBySlugAnyStatus()`, and `pendingBlogs` / `publishedBlogs` / `rejectedBlogs` counts in `getAdminOverview()` for both `FirestoreRepository` and `MemoryRepository`.
+- **`server/app.js`:**
+  - `POST /api/blogs` now stores new posts as `PENDING_REVIEW` (`publishedAt: null`, `reviewedBy: ""`, `reviewedAt: null`, `rejectionReason: ""`) and returns `pendingReview: true` so public endpoints hide unapproved posts.
+  - Updated `/api/admin/blogs` (`GET`, `GET /:slug`, `PATCH /:slug`, `DELETE /:slug`) to work across all moderation statuses and expose review metadata.
+  - Added `PATCH /api/admin/blogs/:slug/moderate` (`action: "approve" | "reject"`, optional `reason`).
+- **`js/blog.js`:** Updated post-submit confirmation modal to display **Submitted for Admin Review!** (instead of *Your Blog Is Now Live!*) with Blog ID and pending notice.
+- **`js/admin.js` & `css/style.css`:** Added clickable **Pending Blogs** stat card in Overview, status filter pills (`All`, `Pending Review`, `Published`, `Rejected`), status badges, XSS-safe **Preview** modal with cover image + sanitized HTML, **Approve & Publish**, **Reject** (with optional note), and `.admin-preview-prose` styles.
+- **`server/tests/blog-api.test.js` & `server/tests/suggestions-admin.test.js`:** Updated blog tests for the approval gate and added tests for `email17mayank@gmail.com`, reject-with-reason, and approve-to-publish.
+
+### Files Modified
+- `index.html`, `server/lib/config.js`, `server/lib/db.js`, `server/app.js`, `js/blog.js`, `js/admin.js`, `css/style.css`, `server/tests/blog-api.test.js`, `server/tests/suggestions-admin.test.js`, `docs/ABHILEKH_CHANGELOG.md`.
+
+### Testing
+- **Syntax Checks:** `node --check server/app.js server/lib/db.js server/lib/config.js js/blog.js` and ESM check on `js/admin.js` — **PASS**.
+- **Automated Tests:** `npm test` — **PASS (17/17 tests, 2/2 suites, 0 failed)**.
+- **Push / Deploy:** Local only — awaiting user permission to push to GitHub and redeploy Cloud Run (with updated `ADMIN_EMAILS=deepakrajgir43@gmail.com,email17mayank@gmail.com`).
+
+### Development Status
+- Session 31: **Completed locally** (awaiting push & deploy approval)
 

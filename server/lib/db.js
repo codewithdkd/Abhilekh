@@ -139,6 +139,12 @@ const SUGGESTION_STATUSES = [
   "Rejected"
 ];
 
+const BLOG_STATUSES = [
+  "PENDING_REVIEW",
+  "PUBLISHED",
+  "REJECTED"
+];
+
 function filterSuggestions(allItems, { search = "", category = "all", status = "all", from = "", to = "" } = {}) {
   const q = String(search || "").trim().toLowerCase();
   const cat = String(category || "all").trim();
@@ -705,10 +711,47 @@ class FirestoreRepository {
     return { ok: true };
   }
 
+  async listAllBlogs({ status = "all", search = "", category = "all" } = {}) {
+    const snap = await this.col.blogs.get();
+    const st = String(status || "all").trim().toUpperCase();
+    const cat = String(category || "all").trim().toLowerCase();
+    const q = String(search || "").trim().toLowerCase();
+    return snap.docs
+      .map((d) => d.data())
+      .filter((b) => {
+        if (st && st !== "ALL" && b.status !== st) return false;
+        if (cat && cat !== "all" && b.categorySlug !== cat) return false;
+        if (q) {
+          const hay = [b.blogId, b.title, b.authorName, b.category, ...(Array.isArray(b.tags) ? b.tags : [])]
+            .join(" ")
+            .toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const order = { PENDING_REVIEW: 0, REJECTED: 1, PUBLISHED: 2 };
+        const diff = (order[a.status] ?? 9) - (order[b.status] ?? 9);
+        if (diff !== 0) return diff;
+        return String(b.createdAt || b.publishedAt || "").localeCompare(String(a.createdAt || a.publishedAt || ""));
+      });
+  }
+
+  async getBlogBySlugAnyStatus(slug) {
+    const snap = await this.col.blogs.where("slug", "==", slug).limit(1).get();
+    if (snap.empty) return null;
+    const blog = snap.docs[0].data();
+    const imgSnap = await this.col.images.where("blogId", "==", blog.blogId).get();
+    const images = imgSnap.docs
+      .map((d) => d.data())
+      .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
+    return { ...blog, images };
+  }
+
   async getAdminOverview() {
     const [sugSnap, blogsSnap, commentsSnap, reportsSnap] = await Promise.all([
       this.col.suggestions.get(),
-      this.col.blogs.where("status", "==", "PUBLISHED").get(),
+      this.col.blogs.get(),
       this.col.comments.get(),
       this.col.reports.get()
     ]);
@@ -719,12 +762,26 @@ class FirestoreRepository {
       suggestionsByStatus[st] = (suggestionsByStatus[st] || 0) + 1;
     });
     let totalViews = 0;
-    blogsSnap.docs.forEach((d) => { totalViews += Number(d.data().viewCount || 0); });
+    let pendingBlogs = 0;
+    let publishedBlogs = 0;
+    let rejectedBlogs = 0;
+    blogsSnap.docs.forEach((d) => {
+      const b = d.data();
+      if (b.status === "PENDING_REVIEW") pendingBlogs += 1;
+      else if (b.status === "REJECTED") rejectedBlogs += 1;
+      else if (b.status === "PUBLISHED") {
+        publishedBlogs += 1;
+        totalViews += Number(b.viewCount || 0);
+      }
+    });
     const activeComments = commentsSnap.docs.filter((d) => !d.data().deleted).length;
     return {
       totalSuggestions: sugSnap.size,
       suggestionsByStatus,
-      totalBlogs: blogsSnap.size,
+      totalBlogs: publishedBlogs,
+      pendingBlogs,
+      publishedBlogs,
+      rejectedBlogs,
       totalViews,
       totalComments: activeComments,
       totalReports: reportsSnap.size
@@ -1152,6 +1209,39 @@ class MemoryRepository {
     return { ok: true };
   }
 
+  async listAllBlogs({ status = "all", search = "", category = "all" } = {}) {
+    const st = String(status || "all").trim().toUpperCase();
+    const cat = String(category || "all").trim().toLowerCase();
+    const q = String(search || "").trim().toLowerCase();
+    return [...this.blogs.values()]
+      .filter((b) => {
+        if (st && st !== "ALL" && b.status !== st) return false;
+        if (cat && cat !== "all" && b.categorySlug !== cat) return false;
+        if (q) {
+          const hay = [b.blogId, b.title, b.authorName, b.category, ...(Array.isArray(b.tags) ? b.tags : [])]
+            .join(" ")
+            .toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const order = { PENDING_REVIEW: 0, REJECTED: 1, PUBLISHED: 2 };
+        const diff = (order[a.status] ?? 9) - (order[b.status] ?? 9);
+        if (diff !== 0) return diff;
+        return String(b.createdAt || b.publishedAt || "").localeCompare(String(a.createdAt || a.publishedAt || ""));
+      });
+  }
+
+  async getBlogBySlugAnyStatus(slug) {
+    const blog = [...this.blogs.values()].find((b) => b.slug === slug);
+    if (!blog) return null;
+    const images = [...this.images.values()]
+      .filter((i) => i.blogId === blog.blogId)
+      .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
+    return { ...blog, images };
+  }
+
   async getAdminOverview() {
     const suggestionsByStatus = {};
     SUGGESTION_STATUSES.forEach((s) => { suggestionsByStatus[s] = 0; });
@@ -1159,13 +1249,26 @@ class MemoryRepository {
       const st = s.status || "New";
       suggestionsByStatus[st] = (suggestionsByStatus[st] || 0) + 1;
     }
-    const publishedBlogs = [...this.blogs.values()].filter((b) => b.status === "PUBLISHED");
-    const totalViews = publishedBlogs.reduce((acc, b) => acc + Number(b.viewCount || 0), 0);
+    let pendingBlogs = 0;
+    let publishedBlogs = 0;
+    let rejectedBlogs = 0;
+    let totalViews = 0;
+    for (const b of this.blogs.values()) {
+      if (b.status === "PENDING_REVIEW") pendingBlogs += 1;
+      else if (b.status === "REJECTED") rejectedBlogs += 1;
+      else if (b.status === "PUBLISHED") {
+        publishedBlogs += 1;
+        totalViews += Number(b.viewCount || 0);
+      }
+    }
     const totalComments = [...this.comments.values()].filter((c) => !c.deleted).length;
     return {
       totalSuggestions: this.suggestions.size,
       suggestionsByStatus,
-      totalBlogs: publishedBlogs.length,
+      totalBlogs: publishedBlogs,
+      pendingBlogs,
+      publishedBlogs,
+      rejectedBlogs,
       totalViews,
       totalComments,
       totalReports: this.reports.size
@@ -1177,6 +1280,7 @@ module.exports = {
   DEFAULT_CATEGORIES,
   SUGGESTION_CATEGORIES,
   SUGGESTION_STATUSES,
+  BLOG_STATUSES,
   FirestoreRepository,
   MemoryRepository
 };

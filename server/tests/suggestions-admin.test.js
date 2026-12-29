@@ -16,13 +16,14 @@ function startTestServer() {
     STORAGE_PROVIDER: "local",
     MAIL_MODE: "disabled",
     UPLOAD_DIR: path.join(tmpDir, "uploads"),
-    ADMIN_EMAILS: "deepakrajgir43@gmail.com",
+    ADMIN_EMAILS: "deepakrajgir43@gmail.com,email17mayank@gmail.com",
     SITE_BASE_URL: "http://127.0.0.1:0",
     CORS_ALLOWED_ORIGINS: "http://127.0.0.1:8080,https://codewithdkd.github.io"
   });
 
   const tokenMap = new Map([
     ["valid-admin", { uid: "u_admin", email: "deepakrajgir43@gmail.com", email_verified: true, name: "Deepak Admin" }],
+    ["valid-admin-2", { uid: "u_mayank", email: "email17mayank@gmail.com", email_verified: true, name: "Mayank Admin" }],
     ["valid-other", { uid: "u_other", email: "random@gmail.com", email_verified: true, name: "Random User" }],
     ["unverified-admin", { uid: "u_unver", email: "deepakrajgir43@gmail.com", email_verified: false, name: "Unverified" }]
   ]);
@@ -192,7 +193,9 @@ test("Native Suggestions & Firebase-Protected Admin Console", async (t) => {
   });
 
   await t.test("5. Admin can edit/delete any blog without PIN and force-delete comments & nested replies", async () => {
-    // Publish a blog with author PIN "9999"
+    const admin2Hdr = { Authorization: "Bearer valid-admin-2", ...csrf };
+
+    // Publish a blog with author PIN "9999" -> starts PENDING_REVIEW
     const fd = new FormData();
     fd.append("authorName", "Site Engineer");
     fd.append("editPin", "9999");
@@ -202,6 +205,36 @@ test("Native Suggestions & Firebase-Protected Admin Console", async (t) => {
     fd.append("contentHtml", "<p>Body text written by an employee.</p>");
     const pub = await (await fetch(`${srv.base}/api/blogs`, { method: "POST", headers: csrf, body: fd })).json();
     const slug = pub.article.slug;
+    assert.equal(pub.article.status, "PENDING_REVIEW");
+    assert.equal((await fetch(`${srv.base}/api/blogs/${slug}`)).status, 404);
+
+    // Primary admin rejects with reason -> still hidden publicly
+    const rej = await fetch(`${srv.base}/api/admin/blogs/${slug}/moderate`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...adminHdr },
+      body: JSON.stringify({ action: "reject", reason: "Add site photo before publishing" })
+    });
+    assert.equal(rej.status, 200);
+    const rejData = await rej.json();
+    assert.equal(rejData.article.status, "REJECTED");
+    assert.equal(rejData.article.rejection_reason, "Add site photo before publishing");
+    assert.equal((await fetch(`${srv.base}/api/blogs/${slug}`)).status, 404);
+
+    // Secondary admin (email17mayank@gmail.com) can log in and approve -> goes live publicly!
+    const me2 = await fetch(`${srv.base}/api/admin/me`, { headers: admin2Hdr });
+    assert.equal(me2.status, 200);
+    assert.equal((await me2.json()).admin.email, "email17mayank@gmail.com");
+
+    const appr = await fetch(`${srv.base}/api/admin/blogs/${slug}/moderate`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...admin2Hdr },
+      body: JSON.stringify({ action: "approve" })
+    });
+    assert.equal(appr.status, 200);
+    const apprData = await appr.json();
+    assert.equal(apprData.article.status, "PUBLISHED");
+    assert.equal(apprData.article.reviewed_by, "email17mayank@gmail.com");
+    assert.equal((await fetch(`${srv.base}/api/blogs/${slug}`)).status, 200);
 
     // Add comment + nested reply + report
     const c1 = await (await fetch(`${srv.base}/api/blogs/${slug}/comments`, {
@@ -220,10 +253,11 @@ test("Native Suggestions & Firebase-Protected Admin Console", async (t) => {
       body: JSON.stringify({ reason: "Spam link" })
     });
 
-    // Admin overview reflects 1 suggestion, 1 blog, 2 comments, 1 report
+    // Admin overview reflects 1 suggestion, 1 published blog, 0 pending, 2 comments, 1 report
     const ov = (await (await fetch(`${srv.base}/api/admin/overview`, { headers: adminHdr })).json()).overview;
     assert.equal(ov.totalSuggestions, 1);
     assert.equal(ov.totalBlogs, 1);
+    assert.equal(ov.pendingBlogs, 0);
     assert.equal(ov.totalComments, 2);
     assert.equal(ov.totalReports, 1);
 

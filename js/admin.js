@@ -30,6 +30,7 @@ let adminMeta = {
 };
 let activeTab = "overview";
 const sugFilters = { search: "", category: "all", status: "all", from: "", to: "" };
+const blogFilters = { status: "all", search: "" };
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -160,9 +161,13 @@ async function renderOverview() {
   const ov = data.overview || {};
   const bySt = ov.suggestionsByStatus || {};
 
-  const statCard = (label, value, icon, accent = "text-primary") =>
+  const statCard = (label, value, icon, accent = "text-primary", onClick = null) =>
     el("div", { className: "col-6 col-md-4 col-lg-2" }, [
-      el("div", { className: "admin-stat-card" }, [
+      el("div", {
+        className: `admin-stat-card${onClick ? " cursor-pointer" : ""}`,
+        style: onClick ? "cursor: pointer;" : null,
+        onClick
+      }, [
         el("div", { className: "d-flex align-items-center justify-content-between mb-1" }, [
           el("span", { className: "admin-stat-label", text: label }),
           el("i", { className: `fas ${icon} ${accent}`, "aria-hidden": "true" })
@@ -173,12 +178,21 @@ async function renderOverview() {
 
   mountEl.replaceChildren(
     el("div", { className: "row g-3 mb-4" }, [
-      statCard("Suggestions", ov.totalSuggestions, "fa-lightbulb", "text-primary"),
-      statCard("New Ideas", bySt["New"] || 0, "fa-inbox", "text-info"),
-      statCard("Blogs", ov.totalBlogs, "fa-newspaper", "text-primary"),
+      statCard("Pending Blogs", ov.pendingBlogs || 0, "fa-hourglass-half", "text-warning", () => {
+        blogFilters.status = "PENDING_REVIEW";
+        switchTab("blogs");
+      }),
+      statCard("Published", ov.publishedBlogs ?? ov.totalBlogs, "fa-newspaper", "text-primary", () => {
+        blogFilters.status = "PUBLISHED";
+        switchTab("blogs");
+      }),
+      statCard("Suggestions", ov.totalSuggestions, "fa-lightbulb", "text-primary", () => {
+        sugFilters.status = "all";
+        switchTab("suggestions");
+      }),
       statCard("Total Views", ov.totalViews, "fa-eye", "text-success"),
-      statCard("Comments", ov.totalComments, "fa-comments", "text-secondary"),
-      statCard("Reports", ov.totalReports, "fa-flag", "text-danger")
+      statCard("Comments", ov.totalComments, "fa-comments", "text-secondary", () => switchTab("comments")),
+      statCard("Reports", ov.totalReports, "fa-flag", "text-danger", () => switchTab("comments"))
     ]),
     el("div", { className: "admin-panel-card p-3 p-md-4" }, [
       el("h2", { className: "h6 text-uppercase text-muted mb-3", text: "Suggestions by Status" }),
@@ -388,10 +402,159 @@ async function renderSuggestions() {
   );
 }
 
+function blogModBadge(status) {
+  const s = String(status || "PUBLISHED").toUpperCase();
+  if (s === "PENDING_REVIEW") return el("span", { className: "sug-status-badge sug-status--under-review", text: "Pending Review" });
+  if (s === "REJECTED") return el("span", { className: "sug-status-badge sug-status--rejected", text: "Rejected" });
+  return el("span", { className: "sug-status-badge sug-status--accepted", text: "Published" });
+}
+
+function buildSafeAdminPreview(rawHtml) {
+  const allowed = new Set(["P", "BR", "STRONG", "B", "EM", "I", "U", "S", "DEL", "UL", "OL", "LI", "BLOCKQUOTE", "H1", "H2", "H3", "H4", "A", "HR", "IMG", "SPAN", "DIV"]);
+  const doc = new DOMParser().parseFromString(String(rawHtml || ""), "text/html");
+  const frag = document.createDocumentFragment();
+  const clone = (src) => {
+    if (src.nodeType === Node.TEXT_NODE) return document.createTextNode((src.textContent || "").replace(/\u00a0/g, " "));
+    if (src.nodeType !== Node.ELEMENT_NODE) return null;
+    if (!allowed.has(src.tagName)) {
+      const sub = document.createDocumentFragment();
+      for (const ch of src.childNodes) {
+        const sc = clone(ch);
+        if (sc) sub.append(sc);
+      }
+      return sub;
+    }
+    if (src.tagName === "IMG") {
+      const rawSrc = (src.getAttribute("src") || "").trim();
+      const okInt = /^\/api\/images\/img_[a-f0-9]{20}$/i.test(rawSrc);
+      const okHttp = /^https?:\/\/[^\s"'<>]+$/i.test(rawSrc);
+      if (!okInt && !okHttp) return null;
+      const img = document.createElement("img");
+      img.setAttribute("src", okInt ? `${API_BASE}${rawSrc}` : rawSrc);
+      img.setAttribute("alt", (src.getAttribute("alt") || "").slice(0, 200));
+      return img;
+    }
+    const out = document.createElement(src.tagName.toLowerCase());
+    if (src.tagName === "A") {
+      const href = src.getAttribute("href") || "";
+      try {
+        const parsed = new URL(href, location.origin);
+        if (parsed.protocol === "https:" || parsed.protocol === "http:" || parsed.protocol === "mailto:") {
+          out.setAttribute("href", parsed.href);
+          if (parsed.protocol !== "mailto:") {
+            out.setAttribute("target", "_blank");
+            out.setAttribute("rel", "noopener noreferrer");
+          }
+        }
+      } catch {}
+    }
+    for (const ch of src.childNodes) {
+      const sc = clone(ch);
+      if (sc) out.append(sc);
+    }
+    return out;
+  };
+  for (const ch of doc.body.childNodes) {
+    const sc = clone(ch);
+    if (sc) frag.append(sc);
+  }
+  return frag;
+}
+
 async function renderBlogs() {
   setLoading();
-  const data = await adminApi("/api/admin/blogs");
+  const qs = new URLSearchParams();
+  if (blogFilters.status !== "all") qs.set("status", blogFilters.status);
+  if (blogFilters.search.trim()) qs.set("search", blogFilters.search.trim());
+  const data = await adminApi(`/api/admin/blogs?${qs.toString()}`);
   const items = Array.isArray(data.items) ? data.items : [];
+
+  const moderateBlog = async (blog, action, reason = "") => {
+    try {
+      await adminApi(`/api/admin/blogs/${encodeURIComponent(blog.slug)}/moderate`, {
+        method: "PATCH",
+        json: { action, reason }
+      });
+      setFeedback(
+        action === "approve"
+          ? `Approved & published "${blog.title}" (${blog.blog_id}).`
+          : `Rejected "${blog.title}" (${blog.blog_id}).`,
+        "success"
+      );
+      await renderBlogs();
+    } catch (err) {
+      setFeedback(err.message);
+    }
+  };
+
+  const openPreviewBlog = async (blog) => {
+    try {
+      const full = (await adminApi(`/api/admin/blogs/${encodeURIComponent(blog.slug)}`)).article;
+      const reasonInput = el("textarea", {
+        className: "form-control suggestion-input",
+        rows: "2",
+        maxlength: "500",
+        placeholder: "Optional rejection reason / note…"
+      });
+      reasonInput.value = full.rejection_reason || "";
+
+      const prose = el("div", { className: "admin-preview-prose" });
+      prose.append(buildSafeAdminPreview(full.content_html || ""));
+
+      const coverSrc = full.cover_image_url
+        ? (/^https?:\/\//i.test(full.cover_image_url) ? full.cover_image_url : `${API_BASE}${full.cover_image_url}`)
+        : "";
+
+      showModal({
+        title: `Review ${full.blog_id} — ${full.title}`,
+        bodyNodes: [
+          el("div", { className: "d-grid gap-3" }, [
+            el("div", { className: "d-flex flex-wrap align-items-center gap-2" }, [
+              blogModBadge(full.status),
+              el("span", { className: "blog-cat-badge mb-0", text: full.category || "Updates" }),
+              el("span", { className: "small text-muted", text: `by ${full.author_name || "Team"} · ${fmtDateTime(full.created_at || full.published_at)}` })
+            ]),
+            full.rejection_reason
+              ? el("div", { className: "blog-feedback blog-feedback--error small", text: `Rejection note: ${full.rejection_reason}` })
+              : null,
+            coverSrc
+              ? el("img", { src: coverSrc, alt: full.title, style: "width: 100%; max-height: 260px; object-fit: cover; border-radius: 10px; border: 1px solid #e2e8f0;" })
+              : null,
+            prose,
+            el("div", {}, [
+              el("label", { className: "form-label small fw-semibold mb-1", text: "Rejection Note (used only when clicking Reject)" }),
+              reasonInput
+            ])
+          ].filter(Boolean))
+        ],
+        footerNodes: [
+          (close) => el("button", { type: "button", className: "btn btn-outline-secondary btn-sm me-auto", text: "Close", onClick: close }),
+          full.status !== "REJECTED"
+            ? (close) => el("button", {
+                type: "button",
+                className: "btn btn-outline-danger btn-sm",
+                onClick: async () => {
+                  await moderateBlog(full, "reject", reasonInput.value.trim());
+                  close();
+                }
+              }, [el("i", { className: "fas fa-times", "aria-hidden": "true" }), " Reject"])
+            : null,
+          full.status !== "PUBLISHED"
+            ? (close) => el("button", {
+                type: "button",
+                className: "btn btn-success btn-sm",
+                onClick: async () => {
+                  await moderateBlog(full, "approve");
+                  close();
+                }
+              }, [el("i", { className: "fas fa-check", "aria-hidden": "true" }), " Approve & Publish"])
+            : null
+        ].filter(Boolean)
+      });
+    } catch (err) {
+      setFeedback(err.message);
+    }
+  };
 
   const openEditBlog = async (blog) => {
     try {
@@ -451,18 +614,72 @@ async function renderBlogs() {
     }
   };
 
+  const searchInput = el("input", {
+    type: "search",
+    className: "form-control form-control-sm suggestion-input",
+    placeholder: "Search title, author, ID, category…",
+    value: blogFilters.search,
+    style: "max-width: 280px;"
+  });
+  const filterBtns = [
+    ["all", "All"],
+    ["PENDING_REVIEW", "Pending Review"],
+    ["PUBLISHED", "Published"],
+    ["REJECTED", "Rejected"]
+  ].map(([val, label]) =>
+    el("button", {
+      type: "button",
+      className: `btn btn-sm ${blogFilters.status === val ? "btn-primary" : "btn-outline-secondary"}`,
+      text: label,
+      onClick: () => {
+        blogFilters.status = val;
+        renderBlogs().catch((err) => setFeedback(err.message));
+      }
+    })
+  );
+
   const rows = items.map((b) =>
     el("tr", {}, [
       el("td", { className: "font-monospace small text-primary", text: b.blog_id }),
       el("td", {}, [
-        el("a", { href: articleUrl(b.slug), target: "_blank", rel: "noopener noreferrer", className: "fw-semibold text-dark text-decoration-none", text: b.title }),
-        el("div", { className: "small text-muted", text: `by ${b.author_name || "Team"}` })
-      ]),
+        b.status === "PUBLISHED"
+          ? el("a", { href: articleUrl(b.slug), target: "_blank", rel: "noopener noreferrer", className: "fw-semibold text-dark text-decoration-none", text: b.title })
+          : el("span", { className: "fw-semibold text-dark", text: b.title }),
+        el("div", { className: "small text-muted", text: `by ${b.author_name || "Team"}${b.reviewed_by ? ` · reviewed by ${b.reviewed_by}` : ""}` }),
+        b.rejection_reason ? el("div", { className: "small text-danger", text: `Note: ${b.rejection_reason}` }) : null
+      ].filter(Boolean)),
       el("td", { className: "small", text: b.category }),
+      el("td", {}, [blogModBadge(b.status)]),
       el("td", { className: "small text-nowrap", text: String(b.view_count || 0) }),
-      el("td", { className: "small text-muted text-nowrap", text: fmtDate(b.published_at) }),
+      el("td", { className: "small text-muted text-nowrap", text: fmtDate(b.published_at || b.created_at) }),
       el("td", { className: "text-end text-nowrap" }, [
-        el("button", { type: "button", className: "btn btn-soft btn-sm me-1", text: "Edit", onClick: () => openEditBlog(b) }),
+        el("button", {
+          type: "button",
+          className: "btn btn-soft btn-sm me-1",
+          title: "Preview before approving",
+          onClick: () => openPreviewBlog(b)
+        }, ["Preview"]),
+        b.status !== "PUBLISHED"
+          ? el("button", {
+              type: "button",
+              className: "btn btn-success btn-sm me-1",
+              title: "Approve & Publish",
+              "aria-label": `Approve ${b.blog_id}`,
+              onClick: () => moderateBlog(b, "approve")
+            }, [el("i", { className: "fas fa-check", "aria-hidden": "true" })])
+          : null,
+        b.status !== "REJECTED"
+          ? el("button", {
+              type: "button",
+              className: "btn btn-outline-warning btn-sm me-1",
+              title: "Reject blog",
+              "aria-label": `Reject ${b.blog_id}`,
+              onClick: () => openPreviewBlog(b)
+            }, [el("i", { className: "fas fa-times", "aria-hidden": "true" })])
+          : null,
+        el("button", { type: "button", className: "btn btn-outline-secondary btn-sm me-1", title: "Edit blog", onClick: () => openEditBlog(b) }, [
+          el("i", { className: "fas fa-pen", "aria-hidden": "true" })
+        ]),
         el("button", {
           type: "button",
           className: "btn btn-outline-danger btn-sm",
@@ -478,20 +695,31 @@ async function renderBlogs() {
             }
           }
         }, [el("i", { className: "fas fa-trash-alt", "aria-hidden": "true" })])
-      ])
+      ].filter(Boolean))
     ])
   );
 
   mountEl.replaceChildren(
+    el("div", { className: "admin-panel-card mb-3 p-3 d-flex flex-wrap align-items-center justify-content-between gap-2" }, [
+      el("div", { className: "d-flex flex-wrap gap-2" }, filterBtns),
+      el("form", {
+        className: "d-flex gap-2",
+        onSubmit: (e) => {
+          e.preventDefault();
+          blogFilters.search = searchInput.value;
+          renderBlogs().catch((err) => setFeedback(err.message));
+        }
+      }, [searchInput, el("button", { type: "submit", className: "btn btn-primary btn-sm", text: "Search" })])
+    ]),
     el("div", { className: "admin-panel-card" }, [
       items.length
         ? el("div", { className: "table-responsive" }, [
             el("table", { className: "table table-hover admin-table" }, [
-              el("thead", {}, [el("tr", {}, ["ID", "Title / Author", "Category", "Views", "Published", "Actions"].map((h) => el("th", { text: h })))]),
+              el("thead", {}, [el("tr", {}, ["ID", "Title / Author", "Category", "Status", "Views", "Date", "Actions"].map((h) => el("th", { text: h })))]),
               el("tbody", {}, rows)
             ])
           ])
-        : el("div", { className: "p-4 text-center text-muted small", text: "No published blogs found." })
+        : el("div", { className: "p-4 text-center text-muted small", text: "No blog articles match this status filter." })
     ])
   );
 }
